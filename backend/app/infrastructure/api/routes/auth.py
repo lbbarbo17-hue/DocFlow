@@ -1,17 +1,21 @@
 import uuid
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
+from app.domain.enums import PerfilUsuario
 from app.domain.schemas.usuario import UsuarioCreate, UsuarioRead, LoginRequest, TokenResponse
 from app.infrastructure.database.models.usuario import Usuario
 from app.infrastructure.repositories.usuario_repository import SQLAlchemyUsuarioRepository
 from app.infrastructure.repositories.aluno_repository import SQLAlchemyAlunoRepository
 from app.application.services.auth_service import SupabaseAuthService
 from app.infrastructure.api.dependencies import (
+    STAFF_ROLES,
     get_usuario_repository,
     get_aluno_repository,
     get_current_user,
     get_storage_service,
-    get_current_tenant_id
+    get_current_tenant_id,
+    require_authenticated_user,
+    require_roles,
 )
 from app.application.services.file_validator import compute_file_hash_and_size
 from app.application.services.storage_service import R2StorageService
@@ -21,9 +25,15 @@ router = APIRouter(prefix="/auth", tags=["Autenticação"])
 @router.post("/register", response_model=UsuarioRead, status_code=status.HTTP_201_CREATED)
 async def register(
     user_in: UsuarioCreate,
+    current_user: Usuario = Depends(require_roles(*STAFF_ROLES)),
     user_repo: SQLAlchemyUsuarioRepository = Depends(get_usuario_repository),
     aluno_repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository)
 ):
+    if user_in.perfil != PerfilUsuario.ESTUDANTE and current_user.perfil != PerfilUsuario.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Somente administradores podem cadastrar coordenadores ou administradores.",
+        )
     existing = await user_repo.get_by_email(user_in.email)
     if existing:
         raise HTTPException(
@@ -31,12 +41,13 @@ async def register(
             detail="Ja existe um usuario cadastrado com este e-mail."
         )
 
-    aluno_existente = await aluno_repo.get_by_email(email=user_in.email, tenant_id=user_in.tenant_id)
-    if aluno_existente:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Este e-mail ja esta registrado como aluno aprendiz ou estagiario. Um mesmo e-mail nao pode pertencer a aluno e usuario simultaneamente."
-        )
+    if user_in.perfil != PerfilUsuario.ESTUDANTE:
+        aluno_existente = await aluno_repo.get_by_email(email=user_in.email, tenant_id=user_in.tenant_id)
+        if aluno_existente:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este e-mail ja esta registrado como aluno aprendiz ou estagiario. Um mesmo e-mail nao pode pertencer a aluno e usuario simultaneamente."
+            )
 
     supabase_uid = None
     if user_in.senha:
@@ -91,6 +102,7 @@ async def list_users(
     skip: int = 0,
     limit: int = 100,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     user_repo: SQLAlchemyUsuarioRepository = Depends(get_usuario_repository)
 ):
     return await user_repo.list_all(tenant_id=tenant_id, skip=skip, limit=limit)

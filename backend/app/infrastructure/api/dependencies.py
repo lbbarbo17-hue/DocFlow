@@ -1,9 +1,10 @@
 import os
 import uuid
-from typing import AsyncGenerator, Optional
+from typing import AsyncGenerator, Callable, Optional
 import httpx
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.domain.enums import PerfilUsuario
 from app.infrastructure.database.session import get_db_session
 from app.infrastructure.database.audit import set_audit_context
 from app.infrastructure.database.models.usuario import Usuario
@@ -110,3 +111,53 @@ async def get_current_user(
 
 def get_storage_service() -> R2StorageService:
     return R2StorageService()
+
+
+STAFF_ROLES = (PerfilUsuario.ADMIN, PerfilUsuario.COORDENADOR, PerfilUsuario.RH)
+
+
+async def require_authenticated_user(
+    tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    current_user: Optional[Usuario] = Depends(get_current_user),
+) -> Usuario:
+    if not current_user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token de autenticacao invalido ou ausente.",
+        )
+    if current_user.tenant_id != tenant_id and current_user.perfil != PerfilUsuario.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Usuario nao pertence ao Tenant informado.",
+        )
+    return current_user
+
+
+async def require_admin_user(
+    current_user: Optional[Usuario] = Depends(get_current_user),
+) -> Usuario:
+    if not current_user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token de autenticacao invalido ou ausente.",
+        )
+    if current_user.perfil != PerfilUsuario.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permissao insuficiente. Acesso restrito a administradores.",
+        )
+    return current_user
+
+
+def require_roles(*allowed_roles: PerfilUsuario) -> Callable[..., Usuario]:
+    async def _role_guard(
+        current_user: Usuario = Depends(require_authenticated_user),
+    ) -> Usuario:
+        if current_user.perfil not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permissao insuficiente para executar esta operacao.",
+            )
+        return current_user
+
+    return _role_guard

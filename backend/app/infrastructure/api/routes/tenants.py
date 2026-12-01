@@ -1,11 +1,17 @@
 import uuid
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.domain.schemas.tenant import TenantCreate, TenantRead
 from app.infrastructure.database.models.tenant import Tenant
-from app.infrastructure.api.dependencies import get_db, get_storage_service
+from app.infrastructure.database.models.usuario import Usuario
+from app.infrastructure.api.dependencies import (
+    get_db,
+    get_current_user,
+    get_storage_service,
+    require_admin_user,
+)
 from app.application.services.file_validator import compute_file_hash_and_size
 from app.application.services.storage_service import R2StorageService
 
@@ -14,6 +20,7 @@ router = APIRouter(prefix="/tenants", tags=["Tenants"])
 @router.post("", response_model=TenantRead, status_code=status.HTTP_201_CREATED)
 async def create_tenant(
     tenant_in: TenantCreate,
+    _: Usuario = Depends(require_admin_user),
     session: AsyncSession = Depends(get_db)
 ):
     query_existing = select(Tenant).where(Tenant.cnpj == tenant_in.cnpj)
@@ -36,6 +43,7 @@ async def create_tenant(
 
 @router.get("", response_model=List[TenantRead], status_code=status.HTTP_200_OK)
 async def list_tenants(
+    _: Usuario = Depends(require_admin_user),
     session: AsyncSession = Depends(get_db)
 ):
     query = select(Tenant).where(Tenant.ativo.is_(True)).order_by(Tenant.nome)
@@ -45,8 +53,19 @@ async def list_tenants(
 @router.get("/{tenant_id}", response_model=TenantRead, status_code=status.HTTP_200_OK)
 async def get_tenant_by_id(
     tenant_id: uuid.UUID,
+    current_user: Optional[Usuario] = Depends(get_current_user),
     session: AsyncSession = Depends(get_db)
 ):
+    if not current_user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token de autenticacao invalido ou ausente.",
+        )
+    if current_user.tenant_id != tenant_id and current_user.perfil.value != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Usuario nao pertence ao Tenant informado.",
+        )
     query = select(Tenant).where(Tenant.id == tenant_id, Tenant.ativo.is_(True))
     result = await session.execute(query)
     tenant = result.scalar_one_or_none()
@@ -61,6 +80,7 @@ async def get_tenant_by_id(
 async def upload_tenant_logo(
     tenant_id: uuid.UUID,
     file: UploadFile = File(...),
+    _: Usuario = Depends(require_admin_user),
     session: AsyncSession = Depends(get_db),
     storage_service: R2StorageService = Depends(get_storage_service)
 ):

@@ -6,6 +6,7 @@ import { useApp } from '@/context/AppContext';
 import Header from '@/components/layout/Header';
 import BottomNav from '@/components/layout/BottomNav';
 import AccessDenied from '@/components/common/AccessDenied';
+import { isPublicAuthRoute } from '@/shared/config/navigation';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -19,11 +20,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [pathname]);
 
-  const isAuthPage =
-    pathname === '/login' ||
-    pathname === '/' ||
-    pathname === '/landing' ||
-    pathname === '/esqueceu-senha';
+  const isAuthPage = isPublicAuthRoute(pathname);
 
   if (isAuthPage) {
     return <main className="min-h-screen w-full">{children}</main>;

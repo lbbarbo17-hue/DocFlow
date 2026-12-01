@@ -1,3 +1,5 @@
+import { isPublicAuthRoute } from '@/shared/config/navigation';
+
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   (process.env.NODE_ENV === 'production'
@@ -189,7 +191,10 @@ export async function apiRequest<T>(
 
   if (response.status === 401) {
     clearAuthSession();
-    if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+    if (
+      typeof window !== 'undefined' &&
+      !isPublicAuthRoute(window.location.pathname)
+    ) {
       window.location.href = '/login';
     }
   }

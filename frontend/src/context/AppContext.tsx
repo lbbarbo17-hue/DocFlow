@@ -36,6 +36,8 @@ import {
   instituicoesApi,
   empresasApi,
   authApi,
+  getAuthToken,
+  ApiError,
   AlunoResponse,
   DocumentoResponse,
   ContratoResponse,
@@ -44,6 +46,13 @@ import {
   AuditLogBackendResponse,
   AuthUserResponse,
 } from '@/lib/api';
+import {
+  computeStudentCompliance,
+  createDefaultStudentDocuments,
+} from '@/domains/documentos/domain/compliance';
+import { toBackendTipoDocumento } from '@/domains/documentos/domain/documentMapping';
+
+export { computeStudentCompliance, createDefaultStudentDocuments };
 
 export function mapBackendAuditLogToItem(b: AuditLogBackendResponse): AuditLog {
   const detalhesObj = ((b.detalhes as Record<string, unknown>) || {});
@@ -68,97 +77,6 @@ export function mapBackendAuditLogToItem(b: AuditLogBackendResponse): AuditLog {
     sha256Hash: (detalhesObj.file_hash as string) || (detalhesObj.sha256Hash as string) || 'N/A',
     storageUuid: (detalhesObj.storageUuid as string) || undefined,
   };
-}
-
-export function createDefaultStudentDocuments(
-  alunoId: string,
-  cpf: string,
-  tipoVinculo: TipoVinculo = 'APRENDIZ'
-): DocumentItem[] {
-  const baseDocs: DocumentItem[] = [
-    {
-      id: `doc-rg-${alunoId}`,
-      tipo: 'RG',
-      nomeExibicao: 'Carteira de Identidade (RG)',
-      descricao: 'Frente e verso nítidos com foto visível e órgão expedidor legível.',
-      obrigatorio: true,
-      status: 'PENDENTE',
-      conteudoSensivelSimulado: {
-        cpfNumero: cpf,
-      },
-    },
-    {
-      id: `doc-cpf-${alunoId}`,
-      tipo: 'CPF',
-      nomeExibicao: 'Comprovante de Inscrição no CPF',
-      descricao: 'Comprovante oficial da Receita Federal com QR Code ou cartão com CPF regular.',
-      obrigatorio: true,
-      status: 'PENDENTE',
-      conteudoSensivelSimulado: {
-        cpfNumero: cpf,
-      },
-    },
-    {
-      id: `doc-res-${alunoId}`,
-      tipo: 'COMPROVANTE_RESIDENCIA',
-      nomeExibicao: 'Comprovante de Residência Atualizado',
-      descricao: 'Conta de consumo (água, luz, gás ou internet) emitida nos últimos 90 dias.',
-      obrigatorio: true,
-      status: 'PENDENTE',
-    },
-  ];
-
-  if (tipoVinculo === 'ESTAGIARIO') {
-    return [
-      ...baseDocs,
-      {
-        id: `doc-mat-${alunoId}`,
-        tipo: 'COMPROVANTE_MATRICULA',
-        nomeExibicao: 'Declaração de Matrícula',
-        descricao: 'Declaração semestral oficial da instituição de ensino com período letivo atual.',
-        obrigatorio: true,
-        recorrente: true,
-        status: 'PENDENTE',
-      },
-      {
-        id: `doc-tce-${alunoId}`,
-        tipo: 'CONTRATO_TCE',
-        nomeExibicao: 'Termo de Compromisso de Estágio (TCE)',
-        descricao: 'Termo assinado com vigência, supervisor e dados da empresa e instituição de ensino.',
-        obrigatorio: true,
-        status: 'PENDENTE',
-      },
-      {
-        id: `doc-seg-${alunoId}`,
-        tipo: 'APOLICE_SEGURO',
-        nomeExibicao: 'Apólice de Seguro',
-        descricao: 'Apólice vigente de seguro contra acidentes pessoais para cobertura do estágio.',
-        obrigatorio: true,
-        status: 'PENDENTE',
-      },
-    ];
-  }
-
-  return [
-    ...baseDocs,
-    {
-      id: `doc-mat-${alunoId}`,
-      tipo: 'COMPROVANTE_MATRICULA',
-      nomeExibicao: 'Frequência Escolar',
-      descricao: 'Comprovante de frequência escolar regular emitido pela instituição de ensino.',
-      obrigatorio: true,
-      recorrente: true,
-      status: 'PENDENTE',
-    },
-    {
-      id: `doc-tce-${alunoId}`,
-      tipo: 'CONTRATO_TCE',
-      nomeExibicao: 'Contrato de Aprendizagem (CTPS)',
-      descricao: 'Contrato de aprendizagem profissional e registro em Carteira de Trabalho (CTPS).',
-      obrigatorio: true,
-      status: 'PENDENTE',
-    },
-  ];
 }
 
 export function mapAlunoResponseToStudent(
@@ -217,13 +135,7 @@ export function mapAlunoResponseToStudent(
     return doc;
   });
 
-  const essentialDocs = mergedDocs.filter((d) => d.obrigatorio);
-  const approvedCount = essentialDocs.filter((d) => d.status === 'APROVADO').length;
-  const inReviewCount = essentialDocs.filter((d) => d.status === 'EM_ANALISE').length;
-  const percentual =
-    essentialDocs.length > 0
-      ? Math.round(((approvedCount + inReviewCount) / essentialDocs.length) * 100)
-      : 0;
+  const compliance = computeStudentCompliance(mergedDocs);
 
   const matchedInst = instituicoesList.find((i) => i.id === aluno.instituicao_id);
   const matchedEmp = empresasList.find((e) => e.id === aluno.empresa_id);
@@ -287,9 +199,9 @@ export function mapAlunoResponseToStudent(
     instituicaoId: aluno.instituicao_id || undefined,
     dadosAprendiz,
     dadosEstagiario,
-    percentualConformidade: percentual,
-    nivelRisco: percentual === 100 ? 'BAIXO' : percentual >= 60 ? 'MEDIO' : 'CRITICO',
-    statusGeral: percentual === 100 ? 'REGULAR' : 'PENDENTE',
+    percentualConformidade: compliance.percentualConformidade,
+    nivelRisco: compliance.nivelRisco,
+    statusGeral: compliance.statusGeral,
     documentos: docsWithContractInfo,
     contratoAtivo: contratoAtivoObj,
     avatarUrl: aluno.avatar_path || undefined,
@@ -491,6 +403,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let isCancelled = false;
 
     async function syncBackendData() {
+      if (!getAuthToken()) return;
       try {
         const [alunosData, docsData, contratosData, auditData, turmasData, usersData, instData, empData] = await Promise.all([
           alunosApi.list().catch(() => []),
@@ -992,6 +905,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   };
 
+  const persistUploadedDocument = async (
+    file: File,
+    tipoDoc: DocumentItem['tipo'] | string,
+    fallbackId: string
+  ): Promise<{ ok: boolean; docId: string }> => {
+    if (!student.id) {
+      return { ok: true, docId: fallbackId };
+    }
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('aluno_id', student.id);
+      formData.append('tipo', toBackendTipoDocumento(tipoDoc, student.tipoVinculo));
+
+      const novoDocBackend = await documentosApi.upload(formData);
+      return { ok: true, docId: novoDocBackend?.id || fallbackId };
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setToastMessage({
+          title: 'Falha no Envio do Documento',
+          desc: err.message,
+          type: 'error',
+        });
+        return { ok: false, docId: fallbackId };
+      }
+      return { ok: true, docId: fallbackId };
+    }
+  };
+
   const uploadStudentDocument = async (docId: string, file: File): Promise<boolean> => {
     if (file.size > 10 * 1024 * 1024) {
       setToastMessage({
@@ -1019,26 +961,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const storageUuid = generateStorageUUID(ext);
 
     const targetDoc = student.documentos.find((d) => d.id === docId);
-    let backendDocId = docId;
-
-    if (student.id) {
-      try {
-        let tipoEnvio = targetDoc?.tipo || 'OUTROS';
-        if (tipoEnvio === 'CONTRATO_TCE') {
-          tipoEnvio = student.tipoVinculo === 'APRENDIZ' ? 'CONTRATO_APRENDIZAGEM' : 'TERMO_COMPROMISSO_ESTAGIO';
-        }
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('aluno_id', student.id);
-        formData.append('tipo', tipoEnvio);
-
-        const novoDocBackend = await documentosApi.upload(formData);
-        if (novoDocBackend && novoDocBackend.id) {
-          backendDocId = novoDocBackend.id;
-        }
-      } catch {
-      }
+    const uploadResult = await persistUploadedDocument(
+      file,
+      targetDoc?.tipo || 'OUTROS',
+      docId
+    );
+    if (!uploadResult.ok) {
+      return false;
     }
+    const backendDocId = uploadResult.docId;
 
     const updateDocs = (docs: DocumentItem[]): DocumentItem[] => {
       return docs.map((d) => {
@@ -1071,18 +1002,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     const updatedDocuments = updateDocs(student.documentos);
-    const essentialDocs = updatedDocuments.filter((d) => d.obrigatorio);
-    const approvedOrReview = essentialDocs.filter(
-      (d) => d.status === 'APROVADO' || d.status === 'EM_ANALISE'
-    ).length;
-    const newPercent = essentialDocs.length > 0 ? Math.round((approvedOrReview / essentialDocs.length) * 100) : 100;
+    const compliance = computeStudentCompliance(updatedDocuments);
 
     const updatedStudent: Student = {
       ...student,
       documentos: updatedDocuments,
-      percentualConformidade: newPercent,
-      statusGeral: newPercent === 100 ? 'REGULAR' : 'PENDENTE',
-      nivelRisco: newPercent === 100 ? 'BAIXO' : newPercent >= 60 ? 'MEDIO' : 'CRITICO',
+      percentualConformidade: compliance.percentualConformidade,
+      statusGeral: compliance.statusGeral,
+      nivelRisco: compliance.nivelRisco,
     };
 
     setStudent(updatedStudent);
@@ -1132,20 +1059,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const sha256 = await computeSHA256(file);
     const ext = file.name.split('.').pop() || 'pdf';
     const storageUuid = generateStorageUUID(ext);
-    let newDocId = `doc-${Date.now()}`;
-
-    if (student.id) {
-      try {
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('aluno_id', student.id);
-        formData.append('tipo', newDocData.tipo || 'OUTROS');
-        const novoDocBackend = await documentosApi.upload(formData);
-        if (novoDocBackend && novoDocBackend.id) {
-          newDocId = novoDocBackend.id;
-        }
-      } catch {}
+    const uploadResult = await persistUploadedDocument(
+      file,
+      newDocData.tipo || 'OUTROS',
+      `doc-${Date.now()}`
+    );
+    if (!uploadResult.ok) {
+      return false;
     }
+    const newDocId = uploadResult.docId;
 
     const createdDoc: DocumentItem = {
       ...newDocData,
@@ -1161,18 +1083,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     const updatedDocs = [...student.documentos, createdDoc];
-    const essentialDocs = updatedDocs.filter((d) => d.obrigatorio);
-    const approvedOrReview = essentialDocs.filter(
-      (d) => d.status === 'APROVADO' || d.status === 'EM_ANALISE'
-    ).length;
-    const newPercent = essentialDocs.length > 0 ? Math.round((approvedOrReview / essentialDocs.length) * 100) : 100;
+    const compliance = computeStudentCompliance(updatedDocs);
 
     const updatedStudent: Student = {
       ...student,
       documentos: updatedDocs,
-      percentualConformidade: newPercent,
-      statusGeral: newPercent === 100 ? 'REGULAR' : 'PENDENTE',
-      nivelRisco: newPercent === 100 ? 'BAIXO' : newPercent >= 60 ? 'MEDIO' : 'CRITICO',
+      percentualConformidade: compliance.percentualConformidade,
+      statusGeral: compliance.statusGeral,
+      nivelRisco: compliance.nivelRisco,
     };
 
     setStudent(updatedStudent);
@@ -1209,13 +1127,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     newStatus: 'APROVADO' | 'RECUSADO',
     justificativa?: string
   ) => {
+    const justificativaLimpa = justificativa?.trim();
+    if (newStatus === 'RECUSADO' && !justificativaLimpa) {
+      setToastMessage({
+        title: 'Justificativa Obrigatória',
+        desc: 'Informe o motivo da recusa antes de registrar o parecer.',
+        type: 'error',
+      });
+      return;
+    }
+
     if (docId && !docId.startsWith('doc-')) {
       documentosApi
         .validate(docId, {
           status: newStatus,
-          justificativa_recusa: newStatus === 'RECUSADO' ? justificativa : undefined,
+          justificativa_recusa: newStatus === 'RECUSADO' ? justificativaLimpa : undefined,
         })
-        .catch(() => {});
+        .catch((err) => {
+          if (err instanceof ApiError) {
+            setToastMessage({
+              title: 'Erro ao validar documento',
+              desc: err.message,
+              type: 'error',
+            });
+          }
+        });
     }
 
     setRawStudentsList((prev) =>
@@ -1226,7 +1162,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               return {
                 ...d,
                 status: newStatus,
-                justificativaRecusa: newStatus === 'RECUSADO' ? justificativa : undefined,
+                justificativaRecusa: newStatus === 'RECUSADO' ? justificativaLimpa : undefined,
                 aprovadoPor:
                   currentRole === 'COORDENADOR'
                     ? `${currentCoordinatorUser.nome} (${activeInstitution})`
@@ -1237,19 +1173,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             return d;
           });
 
-          const essentialDocs = updatedDocs.filter((d) => d.obrigatorio);
-          const approvedCount = essentialDocs.filter((d) => d.status === 'APROVADO').length;
-          const newPercent = essentialDocs.length > 0 ? Math.round((approvedCount / essentialDocs.length) * 100) : 100;
-          const hasCritico = essentialDocs.some(
-            (d) => d.status === 'EXPIRADO' || d.status === 'RECUSADO'
-          );
+          const compliance = computeStudentCompliance(updatedDocs);
 
           const updatedStudentObj: Student = {
             ...s,
             documentos: updatedDocs,
-            percentualConformidade: newPercent,
-            nivelRisco: hasCritico ? 'CRITICO' : newPercent === 100 ? 'BAIXO' : 'MEDIO',
-            statusGeral: hasCritico ? 'ALERTA_CRITICO' : newPercent === 100 ? 'REGULAR' : 'PENDENTE',
+            percentualConformidade: compliance.percentualConformidade,
+            nivelRisco: compliance.nivelRisco,
+            statusGeral: compliance.statusGeral,
           };
 
           if (s.id === student.id) {

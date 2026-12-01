@@ -13,19 +13,12 @@ import {
   Sun,
   Moon,
   LogOut,
-  LayoutGrid,
-  FileText,
-  UploadCloud,
-  Shield,
-  BarChart3,
-  UserPlus,
-  HardDrive,
-  History,
   ChevronDown,
   User,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DocFlowLogo } from '@/components/DocFlowLogo';
+import { getHeaderNavItems, getHomeRouteForRole } from '@/shared/config/navigation';
 
 export default function Header() {
   const pathname = usePathname();
@@ -73,12 +66,7 @@ export default function Header() {
     setIsProfileMenuOpen(false);
   }, [pathname]);
 
-  const homeRoute =
-    currentRole === 'ESTUDANTE'
-      ? '/estudante'
-      : currentRole === 'COORDENADOR'
-      ? '/coordenador'
-      : '/admin';
+  const homeRoute = getHomeRouteForRole(currentRole);
 
   const pendingDocsCount = student?.documentos
     ? student.documentos.filter(
@@ -109,32 +97,7 @@ export default function Header() {
       ? 'Coordenador'
       : 'Super Administrador';
 
-  const getNavItems = () => {
-    if (currentRole === 'COORDENADOR') {
-      return [
-        { label: 'Dashboard', href: '/coordenador', icon: LayoutGrid },
-        { label: 'Aprendizes/Estagiários', href: '/coordenador/dossies', icon: FileText },
-        { label: 'Turmas', href: '/analytics', icon: BarChart3 },
-        { label: 'Cadastro', href: '/coordenador/cadastro', icon: UserPlus },
-      ];
-    }
-    if (currentRole === 'SUPERADMIN') {
-      return [
-        { label: 'Controle Global', href: '/admin', icon: Shield },
-        { label: 'Coordenadores', href: '/admin/coordenadores', icon: UserPlus },
-        { label: 'Arquivos', href: '/admin/arquivos', icon: HardDrive },
-        { label: 'Auditoria', href: '/auditoria', icon: History },
-      ];
-    }
-    // ESTUDANTE
-    return [
-      { label: 'Dashboard', href: '/estudante', icon: LayoutGrid },
-      { label: 'Documentos', href: '/estudante/checklist', icon: FileText, hasAlert: pendingDocsCount > 0 },
-      { label: 'Adicionar Documentos', href: '/estudante/enviar', icon: UploadCloud },
-    ];
-  };
-
-  const navItems = getNavItems();
+  const navItems = getHeaderNavItems(currentRole, pendingDocsCount);
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm transition-colors duration-200">

@@ -3,8 +3,15 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.domain.schemas.catalogo import EmpresaCreate, EmpresaUpdate, EmpresaRead
 from app.infrastructure.database.models.catalogo import Empresa
+from app.infrastructure.database.models.usuario import Usuario
 from app.infrastructure.repositories.catalogo_repository import SQLAlchemyEmpresaRepository
-from app.infrastructure.api.dependencies import get_current_tenant_id, get_empresa_repository
+from app.infrastructure.api.dependencies import (
+    STAFF_ROLES,
+    get_current_tenant_id,
+    get_empresa_repository,
+    require_authenticated_user,
+    require_roles,
+)
 
 router = APIRouter(prefix="/empresas", tags=["Empresas"])
 
@@ -12,6 +19,7 @@ router = APIRouter(prefix="/empresas", tags=["Empresas"])
 async def create_empresa(
     payload: EmpresaCreate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyEmpresaRepository = Depends(get_empresa_repository)
 ):
     existing = await repo.get_by_cnpj(cnpj=payload.cnpj, tenant_id=tenant_id)
@@ -37,6 +45,7 @@ async def list_empresas(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_authenticated_user),
     repo: SQLAlchemyEmpresaRepository = Depends(get_empresa_repository)
 ):
     return await repo.list_all(tenant_id=tenant_id, skip=skip, limit=limit)
@@ -45,6 +54,7 @@ async def list_empresas(
 async def get_empresa(
     empresa_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_authenticated_user),
     repo: SQLAlchemyEmpresaRepository = Depends(get_empresa_repository)
 ):
     emp = await repo.get_by_id(entity_id=empresa_id, tenant_id=tenant_id)
@@ -60,6 +70,7 @@ async def update_empresa(
     empresa_id: uuid.UUID,
     payload: EmpresaUpdate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyEmpresaRepository = Depends(get_empresa_repository)
 ):
     emp = await repo.get_by_id(entity_id=empresa_id, tenant_id=tenant_id)
@@ -79,6 +90,7 @@ async def update_empresa(
 async def delete_empresa(
     empresa_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyEmpresaRepository = Depends(get_empresa_repository)
 ):
     removido = await repo.delete(entity_id=empresa_id, tenant_id=tenant_id)

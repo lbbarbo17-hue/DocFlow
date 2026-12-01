@@ -3,8 +3,15 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.domain.schemas.turma import TurmaCreate, TurmaUpdate, TurmaRead, TurmaConformidadeRead
 from app.infrastructure.database.models.turma import Turma
+from app.infrastructure.database.models.usuario import Usuario
 from app.infrastructure.repositories.turma_repository import SQLAlchemyTurmaRepository
-from app.infrastructure.api.dependencies import get_current_tenant_id, get_turma_repository
+from app.infrastructure.api.dependencies import (
+    STAFF_ROLES,
+    get_current_tenant_id,
+    get_turma_repository,
+    require_authenticated_user,
+    require_roles,
+)
 
 router = APIRouter(prefix="/turmas", tags=["Turmas"])
 
@@ -12,6 +19,7 @@ router = APIRouter(prefix="/turmas", tags=["Turmas"])
 async def create_turma(
     turma_in: TurmaCreate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyTurmaRepository = Depends(get_turma_repository)
 ):
     existing = await repo.get_by_codigo(codigo=turma_in.codigo, tenant_id=tenant_id)
@@ -37,6 +45,7 @@ async def list_turmas(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_authenticated_user),
     repo: SQLAlchemyTurmaRepository = Depends(get_turma_repository)
 ):
     return await repo.list_all(tenant_id=tenant_id, skip=skip, limit=limit)
@@ -45,6 +54,7 @@ async def list_turmas(
 async def get_turma(
     turma_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_authenticated_user),
     repo: SQLAlchemyTurmaRepository = Depends(get_turma_repository)
 ):
     turma = await repo.get_by_id(entity_id=turma_id, tenant_id=tenant_id)
@@ -60,6 +70,7 @@ async def update_turma(
     turma_id: uuid.UUID,
     turma_in: TurmaUpdate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyTurmaRepository = Depends(get_turma_repository)
 ):
     turma = await repo.get_by_id(entity_id=turma_id, tenant_id=tenant_id)
@@ -80,6 +91,7 @@ async def update_turma(
 async def delete_turma(
     turma_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyTurmaRepository = Depends(get_turma_repository)
 ):
     removido = await repo.delete(entity_id=turma_id, tenant_id=tenant_id)
@@ -94,6 +106,7 @@ async def delete_turma(
 async def get_turma_conformidade(
     turma_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyTurmaRepository = Depends(get_turma_repository)
 ):
     metricas = await repo.get_metricas_conformidade(turma_id=turma_id, tenant_id=tenant_id)

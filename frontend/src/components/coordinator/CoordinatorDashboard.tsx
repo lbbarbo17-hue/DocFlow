@@ -205,7 +205,7 @@ export default function CoordinatorDashboard({ onNavigateToDossier }: Coordinato
 
         {/* Rodapé: Link para visualização completa de aprendizes */}
         <Link
-          href="/coordenador/aprendizes"
+          href="/coordenador/dossies"
           className="block w-full mt-4 py-2 text-center text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
         >
           Ver todos os aprendizes →

@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Eye, EyeOff, Copy, Check } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { TipoVinculo, DadosAprendiz, DadosEstagiario } from '@/lib/types';
-import { alunosApi, contratosApi, authApi, getTenantId } from '@/lib/api';
+import { alunosApi, contratosApi, authApi, getTenantId, ApiError } from '@/lib/api';
 import { scrollToTop } from '@/lib/utils';
 
 const formatCPF = (val: string) => {
@@ -327,18 +327,8 @@ export default function CadastroPage() {
     setIsSubmittingAluno(true);
 
     const tenantId = getTenantId() || '6a7eb67b-bddc-4ad1-8898-0106ff268ed5';
-
-    try {
-      await authApi.register({
-        tenant_id: tenantId,
-        email: cleanEmail,
-        nome: nome.trim(),
-        perfil: 'ESTUDANTE',
-        senha: studentPassword,
-      });
-    } catch {}
-
     let createdBackendId: string | undefined = undefined;
+
     try {
       const novoAluno = await alunosApi.create({
         nome: nome.trim(),
@@ -375,11 +365,21 @@ export default function CadastroPage() {
 
       if (novoAluno && novoAluno.id) {
         createdBackendId = novoAluno.id;
+        await authApi
+          .register({
+            tenant_id: tenantId,
+            email: cleanEmail,
+            nome: nome.trim(),
+            perfil: 'ESTUDANTE',
+            senha: studentPassword,
+          })
+          .catch(() => {});
+
         const numeroContrato =
           tipoVinculo === 'APRENDIZ'
             ? dadosAprendizPayload?.numeroContratoAprendizagem || `APREND-2026-${matricula.trim()}`
             : dadosEstagiarioPayload?.numeroTce || `TCE-2026-${matricula.trim()}`;
-        contratosApi
+        await contratosApi
           .create({
             aluno_id: novoAluno.id,
             numero_contrato: numeroContrato,
@@ -391,7 +391,17 @@ export default function CadastroPage() {
           })
           .catch(() => {});
       }
-    } catch {}
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setToastMessage({
+          title: 'Erro ao cadastrar estudante',
+          desc: err.message,
+          type: 'error',
+        });
+        setIsSubmittingAluno(false);
+        return;
+      }
+    }
 
     const created = addNewStudent({
       id: createdBackendId,
@@ -494,10 +504,10 @@ export default function CadastroPage() {
       setContratoInicio(new Date().toISOString().split('T')[0]);
       setContratoFim('2026-12-15');
       setContratoBolsa('1650');
-    } catch {
+    } catch (err) {
       setToastMessage({
         title: 'Erro ao Registrar Contrato',
-        desc: 'Verifique os dados e tente novamente.',
+        desc: err instanceof ApiError ? err.message : 'Verifique os dados e tente novamente.',
         type: 'error',
       });
     }

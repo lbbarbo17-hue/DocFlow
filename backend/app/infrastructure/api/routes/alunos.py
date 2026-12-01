@@ -3,105 +3,99 @@ import csv
 import io
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status, Response
-from app.domain.enums import TipoVinculo, TipoDocumento
+from app.domain.enums import PerfilUsuario, TipoVinculo
+from app.domain.documentos.policies import get_required_documents_by_vinculo
+from app.domain.vinculos.exceptions import (
+    ConflitoCadastroError,
+    EntidadeVinculoNaoEncontradaError,
+)
 from app.domain.schemas.aluno import AlunoCreate, AlunoUpdate, AlunoRead
-from app.infrastructure.database.models.aluno import Aluno, DadosAprendiz, DadosEstagiario
+from app.application.vinculos.use_cases import CadastrarEstudanteUseCase
+from app.infrastructure.database.models.aluno import DadosAprendiz, DadosEstagiario
+from app.infrastructure.database.models.usuario import Usuario
 from app.infrastructure.repositories.aluno_repository import SQLAlchemyAlunoRepository
+from app.infrastructure.repositories.catalogo_repository import (
+    SQLAlchemyEmpresaRepository,
+    SQLAlchemyInstituicaoRepository,
+)
+from app.infrastructure.repositories.turma_repository import SQLAlchemyTurmaRepository
 from app.infrastructure.repositories.usuario_repository import SQLAlchemyUsuarioRepository
-from app.infrastructure.api.dependencies import get_current_tenant_id, get_aluno_repository, get_storage_service, get_usuario_repository
+from app.infrastructure.api.dependencies import (
+    STAFF_ROLES,
+    get_current_tenant_id,
+    get_aluno_repository,
+    get_empresa_repository,
+    get_instituicao_repository,
+    get_storage_service,
+    get_turma_repository,
+    get_usuario_repository,
+    require_authenticated_user,
+    require_roles,
+)
 from app.application.services.file_validator import compute_file_hash_and_size
 from app.application.services.storage_service import R2StorageService
 
 router = APIRouter(prefix="/alunos", tags=["Alunos"])
 
+def _ensure_aluno_access(current_user: Usuario, aluno_email: str) -> None:
+    if (
+        current_user.perfil == PerfilUsuario.ESTUDANTE
+        and aluno_email.lower() != current_user.email.lower()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Estudante so pode acessar seus proprios dados.",
+        )
 
-def get_required_documents_by_vinculo(tipo_vinculo: TipoVinculo) -> List[dict]:
-    base_docs = [
-        {"tipo": TipoDocumento.RG.value, "nome": "RG"},
-        {"tipo": TipoDocumento.CPF.value, "nome": "CPF"},
-        {"tipo": TipoDocumento.COMPROVANTE_RESIDENCIA.value, "nome": "Comprovante de Residência"},
-    ]
-    if tipo_vinculo == TipoVinculo.ESTAGIARIO:
-        return base_docs + [
-            {"tipo": TipoDocumento.COMPROVANTE_MATRICULA.value, "nome": "Declaração de Matrícula"},
-            {"tipo": TipoDocumento.TERMO_COMPROMISSO_ESTAGIO.value, "nome": "Termo de Compromisso de Estágio (TCE)"},
-            {"tipo": TipoDocumento.APOLICE_SEGURO.value, "nome": "Apólice de Seguro"},
-        ]
-    return base_docs + [
-        {"tipo": TipoDocumento.COMPROVANTE_MATRICULA.value, "nome": "Frequência Escolar"},
-        {"tipo": TipoDocumento.CONTRATO_APRENDIZAGEM.value, "nome": "Contrato de Aprendizagem (CTPS)"},
-    ]
 
 @router.post("", response_model=AlunoRead, status_code=status.HTTP_201_CREATED)
 async def create_aluno(
     aluno_in: AlunoCreate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository),
-    usuario_repo: SQLAlchemyUsuarioRepository = Depends(get_usuario_repository)
+    usuario_repo: SQLAlchemyUsuarioRepository = Depends(get_usuario_repository),
+    instituicao_repo: SQLAlchemyInstituicaoRepository = Depends(get_instituicao_repository),
+    empresa_repo: SQLAlchemyEmpresaRepository = Depends(get_empresa_repository),
+    turma_repo: SQLAlchemyTurmaRepository = Depends(get_turma_repository),
 ):
-    usuario_existente = await usuario_repo.get_by_email(str(aluno_in.email))
-    if usuario_existente:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Este e-mail ja esta registrado como usuario coordenador ou administrador. Um mesmo e-mail nao pode pertencer a aluno e usuario simultaneamente."
-        )
-
-    existing_email = await repo.get_by_email(email=str(aluno_in.email), tenant_id=tenant_id)
-    if existing_email:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Ja existe um Aluno com este e-mail neste Tenant."
-        )
-
-    existing_cpf = await repo.get_by_cpf(cpf=aluno_in.cpf, tenant_id=tenant_id)
-    if existing_cpf:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Ja existe um Aluno com este CPF neste Tenant."
-        )
-
-    existing_matricula = await repo.get_by_matricula(matricula=aluno_in.matricula, tenant_id=tenant_id)
-    if existing_matricula:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Ja existe um Aluno com esta Matricula neste Tenant."
-        )
-
-    novo_aluno = Aluno(
-        tenant_id=tenant_id,
-        nome=aluno_in.nome,
-        cpf=aluno_in.cpf,
-        email=aluno_in.email,
-        matricula=aluno_in.matricula,
-        tipo_vinculo=aluno_in.tipo_vinculo,
-        status=aluno_in.status,
-        instituicao_id=aluno_in.instituicao_id,
-        empresa_id=aluno_in.empresa_id,
-        turma_id=aluno_in.turma_id
+    use_case = CadastrarEstudanteUseCase(
+        aluno_repo=repo,
+        usuario_repo=usuario_repo,
+        instituicao_repo=instituicao_repo,
+        empresa_repo=empresa_repo,
+        turma_repo=turma_repo,
     )
-
-    if aluno_in.tipo_vinculo == TipoVinculo.APRENDIZ:
-        ap_data = aluno_in.dados_aprendiz.model_dump() if aluno_in.dados_aprendiz else {}
-        novo_aluno.dados_aprendiz = DadosAprendiz(tenant_id=tenant_id, **ap_data)
-    elif aluno_in.tipo_vinculo == TipoVinculo.ESTAGIARIO:
-        est_data = aluno_in.dados_estagiario.model_dump() if aluno_in.dados_estagiario else {}
-        novo_aluno.dados_estagiario = DadosEstagiario(tenant_id=tenant_id, **est_data)
-
-    aluno_criado = await repo.create(novo_aluno)
-    return aluno_criado
+    try:
+        return await use_case.execute(tenant_id=tenant_id, aluno_in=aluno_in)
+    except ConflitoCadastroError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        )
+    except EntidadeVinculoNaoEncontradaError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        )
 
 @router.get("", response_model=List[AlunoRead], status_code=status.HTTP_200_OK)
 async def list_alunos(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    current_user: Usuario = Depends(require_authenticated_user),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository)
 ):
+    if current_user.perfil == PerfilUsuario.ESTUDANTE:
+        proprio = await repo.get_by_email(email=current_user.email, tenant_id=tenant_id)
+        return [proprio] if proprio else []
     return await repo.list_all(tenant_id=tenant_id, skip=skip, limit=limit)
 
 @router.get("/export", status_code=status.HTTP_200_OK)
 async def export_alunos_csv(
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository)
 ):
     alunos = await repo.list_all(tenant_id=tenant_id, skip=0, limit=1000)
@@ -131,6 +125,7 @@ async def export_alunos_csv(
 async def get_aluno(
     aluno_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    current_user: Usuario = Depends(require_authenticated_user),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository)
 ):
     aluno = await repo.get_by_id(entity_id=aluno_id, tenant_id=tenant_id)
@@ -139,12 +134,14 @@ async def get_aluno(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Aluno nao encontrado."
         )
+    _ensure_aluno_access(current_user, aluno.email)
     return aluno
 
 @router.get("/{aluno_id}/documentos-obrigatorios", status_code=status.HTTP_200_OK)
 async def get_aluno_required_documents(
     aluno_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    current_user: Usuario = Depends(require_authenticated_user),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository)
 ):
     aluno = await repo.get_by_id(entity_id=aluno_id, tenant_id=tenant_id)
@@ -153,6 +150,7 @@ async def get_aluno_required_documents(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Aluno nao encontrado."
         )
+    _ensure_aluno_access(current_user, aluno.email)
     vinculo = getattr(aluno, "tipo_vinculo", None) or TipoVinculo.APRENDIZ
     return {
         "aluno_id": str(aluno.id),
@@ -166,6 +164,7 @@ async def update_aluno(
     aluno_id: uuid.UUID,
     aluno_in: AlunoUpdate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository)
 ):
     aluno = await repo.get_by_id(entity_id=aluno_id, tenant_id=tenant_id)
@@ -203,6 +202,7 @@ async def update_aluno(
 async def delete_aluno(
     aluno_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository)
 ):
     removido = await repo.delete(entity_id=aluno_id, tenant_id=tenant_id)
@@ -218,6 +218,7 @@ async def upload_aluno_avatar(
     aluno_id: uuid.UUID,
     file: UploadFile = File(...),
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    current_user: Usuario = Depends(require_authenticated_user),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository),
     storage_service: R2StorageService = Depends(get_storage_service)
 ):
@@ -227,6 +228,7 @@ async def upload_aluno_avatar(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Aluno nao encontrado."
         )
+    _ensure_aluno_access(current_user, aluno.email)
 
     content = await file.read()
     try:
@@ -260,6 +262,7 @@ async def upload_aluno_avatar(
 async def get_aluno_avatar_url(
     aluno_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    current_user: Usuario = Depends(require_authenticated_user),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository),
     storage_service: R2StorageService = Depends(get_storage_service)
 ):
@@ -269,6 +272,7 @@ async def get_aluno_avatar_url(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Aluno nao encontrado."
         )
+    _ensure_aluno_access(current_user, aluno.email)
 
     if not aluno.avatar_path:
         raise HTTPException(

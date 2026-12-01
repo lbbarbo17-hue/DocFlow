@@ -3,8 +3,9 @@ from typing import Optional, List, Dict, Any
 from sqlalchemy import select, and_
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.domain.documentos.policies import get_required_documents_by_vinculo
 from app.domain.repositories.turma import ITurmaRepository
-from app.domain.enums import StatusDocumento
+from app.domain.enums import StatusDocumento, TipoVinculo
 from app.infrastructure.database.models.turma import Turma
 from app.infrastructure.database.models.aluno import Aluno
 
@@ -105,9 +106,15 @@ class SQLAlchemyTurmaRepository(ITurmaRepository):
             docs = aluno.documentos
             tem_recusado = any(d.status == StatusDocumento.RECUSADO for d in docs)
             tem_expirado = any(d.status == StatusDocumento.EXPIRADO for d in docs)
-            tem_aprovado = any(d.status == StatusDocumento.APROVADO for d in docs)
+            vinculo = getattr(aluno, "tipo_vinculo", None) or TipoVinculo.APRENDIZ
+            required_tipos = {item["tipo"] for item in get_required_documents_by_vinculo(vinculo)}
+            approved_tipos = {
+                d.tipo.value if hasattr(d.tipo, "value") else str(d.tipo)
+                for d in docs
+                if d.status == StatusDocumento.APROVADO
+            }
 
-            if tem_recusado or tem_expirado or not tem_aprovado:
+            if tem_recusado or tem_expirado or not required_tipos.issubset(approved_tipos):
                 alunos_em_risco += 1
             else:
                 alunos_regulares += 1

@@ -11,15 +11,18 @@ import {
   RotateCw,
   Search,
   ChevronDown,
+  Lock,
 } from 'lucide-react';
 import { DocumentItem, StatusDocumento } from '@/lib/types';
 import { useApp } from '@/context/AppContext';
-import { formatDateBr, isDocumentApplicableForStudent, scrollToTop } from '@/lib/utils';
+import { formatDateBr, formatDeadlineBr, isDocumentApplicableForStudent, scrollToTop } from '@/lib/utils';
+import { canStudentUploadDocument, getSituacaoPrazoBadge } from '@/domains/solicitacoes/domain/solicitacaoRules';
+import CicloAssinaturasPanel from '@/domains/assinaturas/ui/CicloAssinaturasPanel';
 import UploadModal from './UploadModal';
 import DocumentViewModal from './DocumentViewModal';
 
 export default function DocumentChecklist() {
-  const { student } = useApp();
+  const { student, solicitacoes } = useApp();
   const [activeUploadDoc, setActiveUploadDoc] = useState<DocumentItem | null>(null);
   const [activeViewDoc, setActiveViewDoc] = useState<DocumentItem | null>(null);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PRINCIPAL' | 'COMPLEMENTARES' | 'PENDING' | 'APPROVED'>('ALL');
@@ -172,6 +175,16 @@ export default function DocumentChecklist() {
             const isExpanded =
               expandedDocs[doc.id] !== undefined ? expandedDocs[doc.id] : isRejected;
             const statusBorder = getStatusBorder(doc.status);
+            const uploadPermission = canStudentUploadDocument(
+              doc,
+              student.id,
+              student.tipoVinculo,
+              solicitacoes
+            );
+            const activeSolicitacao = uploadPermission.solicitacao;
+            const situacaoBadge = activeSolicitacao
+              ? getSituacaoPrazoBadge(activeSolicitacao.situacaoPrazo)
+              : null;
 
             // Badge de status correspondente
             const badgeClass = isApproved
@@ -253,7 +266,7 @@ export default function DocumentChecklist() {
                     <div className="px-4 pb-4 sm:px-5 sm:pb-5 pt-3.5 border-t border-slate-200/60 dark:border-slate-800/60 space-y-4">
                       {/* Linha de Ações: Badge de Status e Botão de Ação Principal */}
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
                             Status:
                           </span>
@@ -263,6 +276,13 @@ export default function DocumentChecklist() {
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />
                             <span>{badgeLabel}</span>
                           </span>
+                          {activeSolicitacao && situacaoBadge && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${situacaoBadge.className}`}
+                            >
+                              {situacaoBadge.label} • Prazo {formatDeadlineBr(activeSolicitacao.prazoLimite)}
+                            </span>
+                          )}
                         </div>
 
                         {/* Botão de Ação Principal */}
@@ -280,6 +300,14 @@ export default function DocumentChecklist() {
                               <Eye className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                               <span>Visualizar</span>
                             </button>
+                          ) : !uploadPermission.allowed ? (
+                            <span
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
+                              title={uploadPermission.reason}
+                            >
+                              <Lock className="w-3.5 h-3.5 text-slate-400" />
+                              <span>Aguardando solicitação do coordenador</span>
+                            </span>
                           ) : isRejected ? (
                             <button
                               type="button"
@@ -301,10 +329,10 @@ export default function DocumentChecklist() {
                                 setActiveUploadDoc(doc);
                               }}
                               className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#085078] hover:bg-[#063c5a] text-white dark:bg-[#085078] dark:hover:bg-[#063c5a] dark:text-white shadow-sm transition-all cursor-pointer active:scale-95 shrink-0"
-                              title="Enviar documento"
+                              title="Enviar documento solicitado"
                             >
                               <Upload className="w-3.5 h-3.5" />
-                              <span>Enviar Agora</span>
+                              <span>Enviar Solicitado</span>
                             </button>
                           )}
                         </div>
@@ -388,13 +416,15 @@ export default function DocumentChecklist() {
                             <span>{doc.justificativaRecusa}</span>
                           </p>
 
-                          <Link
-                            href={`/estudante/enviar?doc=${doc.id}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="bg-[#085078] hover:bg-[#063f60] text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors shrink-0 self-start sm:self-center inline-flex items-center justify-center"
-                          >
-                            Reenviar Documento
-                          </Link>
+                          {isRejected && uploadPermission.allowed && (
+                            <Link
+                              href={`/estudante/enviar?doc=${doc.id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="bg-[#085078] hover:bg-[#063f60] text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors shrink-0 self-start sm:self-center inline-flex items-center justify-center"
+                            >
+                              Reenviar Documento
+                            </Link>
+                          )}
                         </div>
                       )}
 
@@ -418,6 +448,13 @@ export default function DocumentChecklist() {
           })
         )}
       </div>
+
+      {/* Assinatura Digital do Documento Recorrente por Módulo/Semestre */}
+      <CicloAssinaturasPanel
+        studentId={student.id}
+        contratoId={student.contratoAtivo?.id}
+        mode="STUDENT"
+      />
 
       {/* Upload Modal */}
       {activeUploadDoc && (

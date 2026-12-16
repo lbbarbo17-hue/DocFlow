@@ -17,18 +17,26 @@ import {
   RotateCw,
   Eye,
   Info,
+  Lock,
+  Calendar,
 } from 'lucide-react';
-import { DocumentItem } from '@/lib/types';
+import { DocumentItem, SolicitacaoDocumentoItem, TipoDocumento } from '@/lib/types';
 import { useApp } from '@/context/AppContext';
-import { formatBytes, computeSHA256, generateStorageUUID } from '@/lib/utils';
+import { formatBytes, computeSHA256, generateStorageUUID, formatDeadlineBr } from '@/lib/utils';
+import {
+  canStudentUploadDocument,
+  getSituacaoPrazoBadge,
+  getSolicitacaoDocLabel,
+} from '@/domains/solicitacoes/domain/solicitacaoRules';
 
 interface UploadModalProps {
   document: DocumentItem | null;
+  solicitacao?: SolicitacaoDocumentoItem | null;
   onClose: () => void;
 }
 
-export default function UploadModal({ document, onClose }: UploadModalProps) {
-  const { uploadStudentDocument } = useApp();
+export default function UploadModal({ document, solicitacao, onClose }: UploadModalProps) {
+  const { student, solicitacoes, uploadStudentDocument, addNewDocumentToStudent } = useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
@@ -129,12 +137,56 @@ export default function UploadModal({ document, onClose }: UploadModalProps) {
     }
   };
 
+  const uploadPermission = solicitacao
+    ? solicitacao.podeEnviar
+      ? { allowed: true, solicitacao }
+      : {
+          allowed: false,
+          solicitacao,
+          reason:
+            'Esta solicitação não está aberta para envio. Aguarde liberação ou abertura pela coordenação.',
+        }
+    : canStudentUploadDocument(
+        document,
+        student.id,
+        student.tipoVinculo,
+        solicitacoes
+      );
+  const solicitacaoAtiva = uploadPermission.solicitacao;
+  const situacaoBadge = solicitacaoAtiva ? getSituacaoPrazoBadge(solicitacaoAtiva.situacaoPrazo) : null;
+
   const handleConfirmUpload = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || !uploadPermission.allowed) return;
     setIsProcessing(true);
-    await uploadStudentDocument(document.id, selectedFile);
+    const existsInStudentDocs = student.documentos.some((d) => d.id === document.id);
+    const ok = existsInStudentDocs
+      ? await uploadStudentDocument(document.id, selectedFile, {
+          solicitacaoId: solicitacaoAtiva?.id,
+          faseContrato: solicitacaoAtiva?.faseContrato || document.faseContrato,
+          contratoId: solicitacaoAtiva?.contratoId || student.contratoAtivo?.id,
+        })
+      : await addNewDocumentToStudent(
+          {
+            tipo: (solicitacaoAtiva?.tipoDocumento || document.tipo) as TipoDocumento,
+            nomeExibicao: solicitacaoAtiva?.titulo || document.nomeExibicao,
+            descricao:
+              solicitacaoAtiva?.descricao ||
+              document.descricao ||
+              'Documento solicitado pela coordenação.',
+            categoria: 'OBRIGATORIO',
+            obrigatorio: true,
+            status: 'EM_ANALISE',
+            faseContrato: solicitacaoAtiva?.faseContrato || document.faseContrato,
+            solicitacaoId: solicitacaoAtiva?.id,
+            contratoId: solicitacaoAtiva?.contratoId || student.contratoAtivo?.id,
+          },
+          selectedFile,
+          { solicitacaoId: solicitacaoAtiva?.id }
+        );
     setIsProcessing(false);
-    onClose();
+    if (ok) {
+      onClose();
+    }
   };
 
   const handleZoomIn = () => setZoomLevel((prev) => Math.min(prev + 25, 200));
@@ -180,14 +232,49 @@ export default function UploadModal({ document, onClose }: UploadModalProps) {
           {/* Document Requirement Guidelines */}
           <div className="p-3.5 bg-slate-50 dark:bg-slate-800/80 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 flex items-start gap-2.5">
             <Info className="w-4 h-4 text-[#085078] dark:text-cyan-400 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold text-slate-800 dark:text-white">Instruções para Aprovação Rápida: </span>
-              {document.descricao}
+            <div className="space-y-1.5 flex-1">
+              <div>
+                <span className="font-bold text-slate-800 dark:text-white">Instruções para Aprovação Rápida: </span>
+                {document.descricao}
+              </div>
+              {solicitacaoAtiva && situacaoBadge && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${situacaoBadge.className}`}>
+                    {situacaoBadge.label}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                    <Calendar className="w-3 h-3 text-[#085078] dark:text-cyan-400" />
+                    Prazo limite: {formatDeadlineBr(solicitacaoAtiva.prazoLimite)}
+                  </span>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold">
+                    {getSolicitacaoDocLabel(String(solicitacaoAtiva.tipoDocumento), student.tipoVinculo)}
+                  </span>
+                </div>
+              )}
+              {solicitacaoAtiva?.situacaoPrazo === 'ATRASADO' && (
+                <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 pt-0.5">
+                  Atenção: o prazo limite já foi ultrapassado. O envio será registrado como entregue em atraso.
+                </p>
+              )}
             </div>
           </div>
 
           {/* Upload Dropzone & Shortcuts */}
-          {!selectedFile ? (
+          {!uploadPermission.allowed ? (
+            <div className="p-5 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <Lock className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  Envio avulso bloqueado
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {uploadPermission.reason}
+                </p>
+              </div>
+            </div>
+          ) : !selectedFile ? (
             <div className="space-y-4">
               {/* Desktop Drag-and-Drop Area */}
               <div

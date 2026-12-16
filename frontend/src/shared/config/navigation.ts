@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  ClipboardCheck,
   FileSignature,
   FileText,
   HardDrive,
@@ -45,6 +46,7 @@ export function getHeaderNavItems(role: UserRole, pendingDocsCount: number): Nav
     return [
       { label: 'Dashboard', href: '/coordenador', icon: LayoutGrid, isHome: true },
       { label: 'Aprendizes/Estagiários', href: '/coordenador/dossies', icon: FileText },
+      { label: 'Solicitações', href: '/coordenador/solicitacoes', icon: ClipboardCheck },
       { label: 'Contratos', href: '/coordenador/contratos', icon: FileSignature },
       { label: 'Turmas', href: '/analytics', icon: BarChart3 },
       { label: 'Cadastro', href: '/coordenador/cadastro', icon: UserPlus },
@@ -66,7 +68,7 @@ export function getHeaderNavItems(role: UserRole, pendingDocsCount: number): Nav
       icon: FileText,
       hasAlert: pendingDocsCount > 0,
     },
-    { label: 'Adicionar Documentos', href: '/estudante/enviar', icon: UploadCloud },
+    { label: 'Enviar Solicitados', href: '/estudante/enviar', icon: UploadCloud },
   ];
 }
 

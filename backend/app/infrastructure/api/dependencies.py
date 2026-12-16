@@ -14,6 +14,9 @@ from app.infrastructure.repositories.turma_repository import SQLAlchemyTurmaRepo
 from app.infrastructure.repositories.usuario_repository import SQLAlchemyUsuarioRepository
 from app.infrastructure.repositories.catalogo_repository import SQLAlchemyInstituicaoRepository, SQLAlchemyEmpresaRepository
 from app.infrastructure.repositories.contrato_repository import SQLAlchemyContratoRepository
+from app.infrastructure.repositories.solicitacao_repository import SQLAlchemySolicitacaoRepository
+from app.infrastructure.repositories.assinatura_repository import SQLAlchemyAssinaturaCicloRepository
+from app.infrastructure.repositories.acompanhamento_repository import SQLAlchemyObservacaoRepository
 from app.application.services.storage_service import R2StorageService
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
@@ -75,6 +78,24 @@ async def get_contrato_repository(
     session: AsyncSession = Depends(get_db)
 ) -> SQLAlchemyContratoRepository:
     return SQLAlchemyContratoRepository(session)
+
+
+async def get_solicitacao_repository(
+    session: AsyncSession = Depends(get_db)
+) -> SQLAlchemySolicitacaoRepository:
+    return SQLAlchemySolicitacaoRepository(session)
+
+
+async def get_assinatura_repository(
+    session: AsyncSession = Depends(get_db)
+) -> SQLAlchemyAssinaturaCicloRepository:
+    return SQLAlchemyAssinaturaCicloRepository(session)
+
+
+async def get_observacao_repository(
+    session: AsyncSession = Depends(get_db)
+) -> SQLAlchemyObservacaoRepository:
+    return SQLAlchemyObservacaoRepository(session)
 
 async def get_current_user(
     authorization: Optional[str] = Header(None),

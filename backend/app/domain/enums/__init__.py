@@ -46,3 +46,44 @@ class AcaoAuditoria(str, enum.Enum):
     APROVACAO = "APROVACAO"
     RECUSA = "RECUSA"
     DOWNLOAD = "DOWNLOAD"
+
+
+class EtapaContrato(str, enum.Enum):
+    CONTRATACAO = "CONTRATACAO"
+    VIGENTE = "VIGENTE"
+    RENOVACAO = "RENOVACAO"
+    ENCERRADO = "ENCERRADO"
+    RESCINDIDO = "RESCINDIDO"
+
+
+class FaseDocumentoContrato(str, enum.Enum):
+    CONTRATACAO = "CONTRATACAO"
+    DURANTE_CONTRATO = "DURANTE_CONTRATO"
+
+
+class StatusSolicitacaoDocumento(str, enum.Enum):
+    PENDENTE = "PENDENTE"
+    ENVIADO = "ENVIADO"
+    RECUSADO = "RECUSADO"
+    CONCLUIDO = "CONCLUIDO"
+    CANCELADO = "CANCELADO"
+
+
+class PapelAssinatura(str, enum.Enum):
+    PROFESSOR = "PROFESSOR"
+    GESTOR_COORDENADOR = "GESTOR_COORDENADOR"
+    ALUNO = "ALUNO"
+
+
+class StatusAssinaturaPapel(str, enum.Enum):
+    PENDENTE = "PENDENTE"
+    ASSINADO = "ASSINADO"
+    RECUSADO = "RECUSADO"
+
+
+class TipoObservacao(str, enum.Enum):
+    OBSERVACAO = "OBSERVACAO"
+    OCORRENCIA = "OCORRENCIA"
+    ADVERTENCIA = "ADVERTENCIA"
+    ELOGIO = "ELOGIO"
+    ACOMPANHAMENTO = "ACOMPANHAMENTO"

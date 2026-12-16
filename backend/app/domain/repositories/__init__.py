@@ -5,6 +5,9 @@ from app.domain.repositories.turma import ITurmaRepository
 from app.domain.repositories.usuario import IUsuarioRepository
 from app.domain.repositories.catalogo import IInstituicaoRepository, IEmpresaRepository
 from app.domain.repositories.contrato import IContratoRepository
+from app.domain.repositories.solicitacao import ISolicitacaoRepository
+from app.domain.repositories.assinatura import IAssinaturaCicloRepository
+from app.domain.repositories.acompanhamento import IObservacaoRepository
 
 __all__ = [
     "IRepository",
@@ -14,5 +17,8 @@ __all__ = [
     "IUsuarioRepository",
     "IInstituicaoRepository",
     "IEmpresaRepository",
-    "IContratoRepository"
+    "IContratoRepository",
+    "ISolicitacaoRepository",
+    "IAssinaturaCicloRepository",
+    "IObservacaoRepository",
 ]

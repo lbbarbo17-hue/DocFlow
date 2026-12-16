@@ -34,7 +34,10 @@ async def connections_check():
             supabase_auth_connected = False
 
     r2_connected = False
-    r2_bucket = os.getenv("CLOUDFLARE_R2_BUCKET", "docflow-documents")
+    r2_bucket = os.getenv("S3_BUCKET") or os.getenv("CLOUDFLARE_R2_BUCKET", "docflow-documents")
+    storage_provider = (
+        "Supabase Storage (S3)" if os.getenv("S3_ENDPOINT_URL") else "Cloudflare R2"
+    )
     try:
         storage = R2StorageService()
         r2_connected = storage.check_connection()
@@ -57,6 +60,6 @@ async def connections_check():
         "storage": {
             "connected": r2_connected,
             "bucket": r2_bucket,
-            "provider": "Cloudflare R2"
+            "provider": storage_provider
         }
     }

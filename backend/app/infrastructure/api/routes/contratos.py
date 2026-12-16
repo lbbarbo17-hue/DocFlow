@@ -7,11 +7,17 @@ from app.infrastructure.database.models.contrato import Contrato
 from app.infrastructure.database.models.usuario import Usuario
 from app.infrastructure.repositories.contrato_repository import SQLAlchemyContratoRepository
 from app.infrastructure.repositories.aluno_repository import SQLAlchemyAlunoRepository
+from app.infrastructure.repositories.catalogo_repository import (
+    SQLAlchemyEmpresaRepository,
+    SQLAlchemyInstituicaoRepository,
+)
 from app.infrastructure.api.dependencies import (
     STAFF_ROLES,
     get_current_tenant_id,
     get_contrato_repository,
     get_aluno_repository,
+    get_empresa_repository,
+    get_instituicao_repository,
     require_authenticated_user,
     require_roles,
 )
@@ -41,7 +47,9 @@ async def create_contrato(
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
     _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     aluno_repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository),
-    contrato_repo: SQLAlchemyContratoRepository = Depends(get_contrato_repository)
+    contrato_repo: SQLAlchemyContratoRepository = Depends(get_contrato_repository),
+    empresa_repo: SQLAlchemyEmpresaRepository = Depends(get_empresa_repository),
+    instituicao_repo: SQLAlchemyInstituicaoRepository = Depends(get_instituicao_repository),
 ):
     aluno = await aluno_repo.get_by_id(entity_id=payload.aluno_id, tenant_id=tenant_id)
     if not aluno:
@@ -49,6 +57,22 @@ async def create_contrato(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Aluno nao encontrado neste Tenant."
         )
+
+    if payload.empresa_id:
+        emp = await empresa_repo.get_by_id(entity_id=payload.empresa_id, tenant_id=tenant_id)
+        if not emp:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Empresa concedente nao encontrada neste Tenant."
+            )
+
+    if payload.instituicao_id:
+        inst = await instituicao_repo.get_by_id(entity_id=payload.instituicao_id, tenant_id=tenant_id)
+        if not inst:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Instituicao de ensino nao encontrada neste Tenant."
+            )
 
     existing_numero = await contrato_repo.get_by_numero(numero_contrato=payload.numero_contrato, tenant_id=tenant_id)
     if existing_numero:
@@ -60,9 +84,12 @@ async def create_contrato(
     novo_contrato = Contrato(
         tenant_id=tenant_id,
         aluno_id=payload.aluno_id,
-        empresa_id=payload.empresa_id,
-        instituicao_id=payload.instituicao_id,
+        empresa_id=payload.empresa_id if payload.empresa_id is not None else aluno.empresa_id,
+        instituicao_id=payload.instituicao_id if payload.instituicao_id is not None else aluno.instituicao_id,
         numero_contrato=payload.numero_contrato,
+        tipo_vinculo=payload.tipo_vinculo or aluno.tipo_vinculo,
+        etapa=payload.etapa,
+        observacoes_contratacao=payload.observacoes_contratacao,
         data_inicio=payload.data_inicio,
         data_fim=payload.data_fim,
         valor_bolsa=payload.valor_bolsa

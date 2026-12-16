@@ -12,6 +12,9 @@ import {
   alunosApi,
   documentosApi,
   contratosApi,
+  instituicoesApi,
+  empresasApi,
+  turmasApi,
   ApiError,
 } from '@/lib/api';
 import { mapAlunoResponseToStudent } from '@/context/AppContext';
@@ -89,18 +92,63 @@ export default function Login() {
       }
 
       setCurrentRole(role);
-      const localSync = loginUser(emailClean);
+
+      const [instsData, empsData, turmasData] = await Promise.all([
+        instituicoesApi.list().catch(() => []),
+        empresasApi.list().catch(() => []),
+        turmasApi.list().catch(() => []),
+      ]);
+
+      const mappedInsts = instsData.map((i) => ({
+        id: i.id,
+        razaoSocial: i.razao_social,
+        nomeFantasia: i.nome_fantasia || i.razao_social,
+        cnpj: i.cnpj,
+        cidade: i.cidade || undefined,
+        codigoMec: i.codigo_mec || undefined,
+      }));
+      const mappedEmps = empsData.map((e) => ({
+        id: e.id,
+        razaoSocial: e.razao_social,
+        nomeFantasia: e.nome_fantasia || e.razao_social,
+        cnpj: e.cnpj,
+        ramoAtuacao: e.ramo_atividade || 'Conveniada',
+        contatoRh: 'RH Responsável',
+        emailRh: '',
+        cidade: e.cidade || undefined,
+        cidadeUf: e.cidade || undefined,
+      }));
+      const mappedTurmas = turmasData.map((t) => ({
+        id: t.id,
+        codigo: t.codigo,
+        nomeCurso: t.nome,
+        periodo: t.semestre_referencia || '2026.1',
+        totalAlunos: 0,
+        conformidadeMedia: 100,
+        alunosEmRisco: 0,
+        alunosRegulares: 0,
+        instituicao: mappedInsts.find((i) => i.id === t.instituicao_id)?.razaoSocial,
+      }));
 
       if (role === 'COORDENADOR' && data.user?.id) {
+        const isEmpresaCoord =
+          Boolean(data.user.empresa_id) ||
+          (data.user.perfil === 'RH' && !data.user.instituicao_id);
+        const matchedInst = mappedInsts.find((i) => i.id === data.user.instituicao_id);
+        const matchedEmp = mappedEmps.find((e) => e.id === data.user.empresa_id);
         const coordUser = {
           id: data.user.id,
           nome: data.user.nome,
           email: data.user.email,
           role: 'COORDENADOR' as UserRole,
-          cargo: 'Coordenador Pedagógico',
+          cargo: data.user.perfil === 'RH' ? 'Coordenador de Empresa (RH)' : 'Coordenador Pedagógico',
           status: 'ATIVO' as const,
           ultimoAcesso: 'Agora',
-          instituicao: 'ETEC Politécnica de São Paulo',
+          affiliationType: (isEmpresaCoord ? 'EMPRESA' : 'INSTITUICAO') as 'EMPRESA' | 'INSTITUICAO',
+          instituicao: matchedInst?.razaoSocial,
+          instituicaoId: data.user.instituicao_id || undefined,
+          empresa: matchedEmp?.razaoSocial,
+          empresaId: data.user.empresa_id || undefined,
         };
         setSystemUsers((prev) => {
           const exists = prev.some(
@@ -111,10 +159,14 @@ export default function Login() {
             : [...prev, coordUser];
         });
         setActiveCoordinatorUserId(data.user.id);
-        setActiveInstitution('ETEC Politécnica de São Paulo');
+        if (matchedInst?.razaoSocial) {
+          setActiveInstitution(matchedInst.razaoSocial);
+        }
         if (typeof window !== 'undefined') {
           localStorage.setItem('docflow_active_coord_id', data.user.id);
-          localStorage.setItem('docflow_active_institution', 'ETEC Politécnica de São Paulo');
+          if (matchedInst?.razaoSocial) {
+            localStorage.setItem('docflow_active_institution', matchedInst.razaoSocial);
+          }
         }
       }
 
@@ -129,7 +181,7 @@ export default function Login() {
 
       setToastMessage({
         title: 'Bem-vindo ao DocFlow! 🚀',
-        desc: `Autenticado com sucesso como ${data.user?.nome || localSync.user?.nome || 'Usuário'}.`,
+        desc: `Autenticado com sucesso como ${data.user?.nome || 'Usuário'}.`,
         type: 'success',
       });
 
@@ -144,7 +196,14 @@ export default function Login() {
             (a) => a.email.toLowerCase() === emailClean.toLowerCase()
           );
           if (matched) {
-            const mapped = mapAlunoResponseToStudent(matched, docs, contratos);
+            const mapped = mapAlunoResponseToStudent(
+              matched,
+              docs,
+              contratos,
+              mappedInsts,
+              mappedEmps,
+              mappedTurmas
+            );
             setStudentDirect(mapped);
           }
         } catch {}

@@ -2,9 +2,10 @@ import uuid
 from datetime import date
 from typing import Optional, TYPE_CHECKING
 from decimal import Decimal
-from sqlalchemy import String, Boolean, Date, Numeric, ForeignKey
+from sqlalchemy import String, Boolean, Date, Numeric, ForeignKey, Text, Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from app.domain.enums import EtapaContrato, TipoVinculo
 from app.infrastructure.database.models.base import Base, UUIDPrimaryKeyMixin, TimestampMixin, TenantScopedMixin
 
 if TYPE_CHECKING:
@@ -40,6 +41,16 @@ class Contrato(Base, UUIDPrimaryKeyMixin, TimestampMixin, TenantScopedMixin):
         index=True
     )
     numero_contrato: Mapped[str] = mapped_column(String(100), nullable=False)
+    tipo_vinculo: Mapped[Optional[TipoVinculo]] = mapped_column(
+        SQLEnum(TipoVinculo, name="tipo_vinculo_enum", create_type=False),
+        nullable=True,
+    )
+    etapa: Mapped[EtapaContrato] = mapped_column(
+        SQLEnum(EtapaContrato, name="etapa_contrato_enum", native_enum=True),
+        default=EtapaContrato.CONTRATACAO,
+        nullable=False,
+    )
+    observacoes_contratacao: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     data_inicio: Mapped[date] = mapped_column(Date, nullable=False)
     data_fim: Mapped[date] = mapped_column(Date, nullable=False)
     valor_bolsa: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 2), nullable=True)

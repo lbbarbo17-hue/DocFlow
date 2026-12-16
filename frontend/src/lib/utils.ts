@@ -101,7 +101,8 @@ export function getStatusBadgeConfig(status: StatusDocumento) {
 export function formatDateBr(isoDate?: string): string {
   if (!isoDate) return 'Não enviado';
   try {
-    const d = new Date(isoDate);
+    const normalized = isoDate.length === 10 ? `${isoDate}T12:00:00` : isoDate;
+    const d = new Date(normalized);
     return new Intl.DateTimeFormat('pt-BR', {
       day: '2-digit',
       month: '2-digit',
@@ -111,6 +112,49 @@ export function formatDateBr(isoDate?: string): string {
     }).format(d);
   } catch {
     return isoDate;
+  }
+}
+
+export function formatDeadlineBr(isoDate?: string): string {
+  if (!isoDate) return 'Sem prazo definido';
+  try {
+    const normalized = isoDate.length === 10 ? `${isoDate}T23:59:59` : isoDate;
+    const d = new Date(normalized);
+    if (isNaN(d.getTime())) return isoDate;
+    const datePart = new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(d);
+    const timePart = new Intl.DateTimeFormat('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(d);
+    return `${datePart} às ${timePart}`;
+  } catch {
+    return isoDate;
+  }
+}
+
+export function toDateTimeLocalInput(value?: string | Date): string {
+  try {
+    let d: Date;
+    if (!value) {
+      d = new Date();
+      d.setDate(d.getDate() + 7);
+      d.setHours(18, 0, 0, 0);
+    } else if (value instanceof Date) {
+      d = value;
+    } else if (value.length === 10) {
+      return `${value}T23:59`;
+    } else {
+      d = new Date(value);
+    }
+    if (isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  } catch {
+    return '';
   }
 }
 

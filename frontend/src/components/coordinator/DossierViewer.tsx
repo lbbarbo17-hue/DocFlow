@@ -20,8 +20,6 @@ import {
   getSituacaoEntregaBadge,
   getSituacaoPrazoBadge,
 } from '@/domains/solicitacoes/domain/solicitacaoRules';
-import SolicitacoesPrazoManager from '@/domains/solicitacoes/ui/SolicitacoesPrazoManager';
-import CicloAssinaturasPanel from '@/domains/assinaturas/ui/CicloAssinaturasPanel';
 import ObservacoesOcorrenciasPanel from '@/domains/acompanhamento/ui/ObservacoesOcorrenciasPanel';
 
 interface DossierViewerProps {
@@ -147,9 +145,7 @@ export default function DossierViewer({
   const [isRejecting, setIsRejecting] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
   const [isOpeningFile, setIsOpeningFile] = useState(false);
-  const [dossierTab, setDossierTab] = useState<
-    'DOCUMENTOS' | 'SOLICITACOES' | 'ASSINATURAS' | 'OBSERVACOES'
-  >('DOCUMENTOS');
+  const [dossierTab, setDossierTab] = useState<'DOCUMENTOS' | 'OBSERVACOES'>('DOCUMENTOS');
   const [phaseFilter, setPhaseFilter] = useState<'ALL' | 'CONTRATACAO' | 'DURANTE_CONTRATO'>('ALL');
 
   useEffect(() => {
@@ -220,13 +216,35 @@ export default function DossierViewer({
       selectedDoc.nomeExibicao.toLowerCase().includes('contrato')
     : false;
 
+  const isAprendiz = student.tipoVinculo === 'APRENDIZ';
+
+  const rawContractNum = student.contratoAtivo?.numeroContrato?.trim() || '';
+  const aprendizContractRef =
+    student.dadosAprendiz?.numeroContratoAprendizagem?.trim() ||
+    (rawContractNum && !/\btce\b/i.test(rawContractNum) ? rawContractNum : '');
+  const tceRef = student.dadosEstagiario?.numeroTce?.trim() || rawContractNum;
+
+  const vinculoHeaderRef = isAprendiz
+    ? aprendizContractRef
+      ? /^(contrato|aprendiz)/i.test(aprendizContractRef)
+        ? aprendizContractRef
+        : `Contrato ${aprendizContractRef}`
+      : student.matricula
+      ? `Matrícula ${student.matricula}`
+      : 'Aprendizagem'
+    : tceRef
+    ? /\btce\b/i.test(tceRef)
+      ? tceRef
+      : `TCE ${tceRef}`
+    : student.matricula
+    ? `Matrícula ${student.matricula}`
+    : 'Estágio';
+
   const subtitleParts = [
     student.instituicao,
     student.empresa,
-    student.contratoAtivo?.numeroContrato || (student.matricula ? `Matrícula ${student.matricula}` : ''),
+    vinculoHeaderRef,
   ].filter(Boolean);
-
-  const isAprendiz = student.tipoVinculo === 'APRENDIZ';
   const matchedSolicitacao = selectedDoc
     ? solicitacoes.find(
         (s) =>
@@ -314,8 +332,6 @@ export default function DossierViewer({
         {(
           [
             { id: 'DOCUMENTOS', label: 'Documentos (Contratação & Vigência)' },
-            { id: 'SOLICITACOES', label: 'Solicitações & Prazos' },
-            { id: 'ASSINATURAS', label: 'Assinaturas Módulo/Semestre' },
             { id: 'OBSERVACOES', label: 'Observações & Ocorrências' },
           ] as const
         ).map((tab) => (
@@ -334,19 +350,7 @@ export default function DossierViewer({
         ))}
       </div>
 
-      {dossierTab === 'SOLICITACOES' ? (
-        <div className="p-5 sm:p-6">
-          <SolicitacoesPrazoManager fixedStudentId={student.id} />
-        </div>
-      ) : dossierTab === 'ASSINATURAS' ? (
-        <div className="p-5 sm:p-6">
-          <CicloAssinaturasPanel
-            studentId={student.id}
-            contratoId={student.contratoAtivo?.id}
-            mode="COORDINATOR"
-          />
-        </div>
-      ) : dossierTab === 'OBSERVACOES' ? (
+      {dossierTab === 'OBSERVACOES' ? (
         <div className="p-5 sm:p-6">
           <ObservacoesOcorrenciasPanel
             studentId={student.id}

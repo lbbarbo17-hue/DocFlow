@@ -7,9 +7,9 @@ import {
   Calendar,
   Clock,
   ExternalLink,
-  Filter,
   History,
   Loader2,
+  Lock,
   Plus,
   Search,
   Send,
@@ -39,7 +39,7 @@ const DOCS_APRENDIZ = [
   { value: 'COMPROVANTE_RESIDENCIA', label: 'Comprovante de Residência' },
   { value: 'COMPROVANTE_MATRICULA', label: 'Frequência Escolar' },
   { value: 'CONTRATO_APRENDIZAGEM', label: 'Contrato de Aprendizagem (CTPS)' },
-  { value: 'OUTROS', label: 'Outros (Aditivo / Renovação / Atualização)' },
+  { value: 'OUTROS', label: 'Outros (Aditivo / Renovação)' },
 ];
 
 const DOCS_ESTAGIARIO = [
@@ -49,7 +49,7 @@ const DOCS_ESTAGIARIO = [
   { value: 'COMPROVANTE_MATRICULA', label: 'Declaração de Matrícula' },
   { value: 'TERMO_COMPROMISSO_ESTAGIO', label: 'Termo de Compromisso de Estágio (TCE)' },
   { value: 'APOLICE_SEGURO', label: 'Apólice de Seguro' },
-  { value: 'OUTROS', label: 'Outros (Aditivo / Renovação / Atualização)' },
+  { value: 'OUTROS', label: 'Outros (Aditivo / Renovação)' },
 ];
 
 const DOCS_COMUNS = [
@@ -57,7 +57,7 @@ const DOCS_COMUNS = [
   { value: 'CPF', label: 'CPF' },
   { value: 'COMPROVANTE_RESIDENCIA', label: 'Comprovante de Residência' },
   { value: 'COMPROVANTE_MATRICULA', label: 'Matrícula / Frequência Escolar' },
-  { value: 'OUTROS', label: 'Outros (Aditivo / Renovação / Atualização)' },
+  { value: 'OUTROS', label: 'Outros (Aditivo / Renovação)' },
 ];
 
 export default function SolicitacoesPrazoManager({
@@ -293,163 +293,200 @@ export default function SolicitacoesPrazoManager({
     }
   };
 
-  const kpiCards: Array<{ key: 'ALL' | SituacaoPrazo; label: string; count: number; accent: string }> = [
-    { key: 'PENDENTE', label: 'Aguardando envio', count: statusCounts.PENDENTE, accent: 'border-l-slate-400' },
-    { key: 'PROXIMO_PRAZO', label: 'Próximo do prazo', count: statusCounts.PROXIMO_PRAZO, accent: 'border-l-amber-500' },
-    { key: 'ATRASADO', label: 'Atrasado', count: statusCounts.ATRASADO, accent: 'border-l-rose-500' },
-    { key: 'ENVIADO', label: 'Em análise', count: statusCounts.ENVIADO, accent: 'border-l-sky-500' },
-    { key: 'RECUSADO_REENVIO', label: 'Recusado / Reenvio', count: statusCounts.RECUSADO_REENVIO, accent: 'border-l-rose-600' },
-    { key: 'CONCLUIDO', label: 'Concluído', count: statusCounts.CONCLUIDO, accent: 'border-l-emerald-500' },
+  const isEmbedded = Boolean(fixedStudentId);
+
+  const filterPills: Array<{
+    key: 'ALL' | SituacaoPrazo;
+    label: string;
+    count: number;
+  }> = [
+    { key: 'ALL', label: 'Todas', count: baseSolicitacoes.length },
+    { key: 'PENDENTE', label: 'Aguardando', count: statusCounts.PENDENTE },
+    { key: 'PROXIMO_PRAZO', label: 'Próximo do prazo', count: statusCounts.PROXIMO_PRAZO },
+    { key: 'ATRASADO', label: 'Atrasado', count: statusCounts.ATRASADO },
+    { key: 'ENVIADO', label: 'Em análise', count: statusCounts.ENVIADO },
+    { key: 'RECUSADO_REENVIO', label: 'Recusado', count: statusCounts.RECUSADO_REENVIO },
+    { key: 'CONCLUIDO', label: 'Concluído', count: statusCounts.CONCLUIDO },
+    ...(statusCounts.CANCELADO > 0
+      ? [{ key: 'CANCELADO' as const, label: 'Cancelado', count: statusCounts.CANCELADO }]
+      : []),
   ];
 
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Formulário de Criação */}
-      <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-4 shadow-sm">
-        <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <Plus className="w-4 h-4 text-[#085078] dark:text-cyan-400" />
+  const emAbertoCount =
+    statusCounts.PENDENTE +
+    statusCounts.PROXIMO_PRAZO +
+    statusCounts.ATRASADO +
+    statusCounts.RECUSADO_REENVIO;
+
+  const titlePlaceholder =
+    effectiveTargetVinculo === 'ESTAGIARIO'
+      ? 'Ex: Declaração de Matrícula 2026.2'
+      : 'Ex: Frequência Escolar 2026.2';
+
+  const inputClassName =
+    'w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#085078] dark:focus:border-cyan-500 transition-colors';
+
+  const selectClassName =
+    'w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#085078] dark:focus:border-cyan-500 transition-colors cursor-pointer';
+
+  const formSection = (
+    <div
+      className={
+        isEmbedded
+          ? 'pb-6 border-b border-slate-200 dark:border-slate-800 space-y-4'
+          : 'lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-5 shadow-sm'
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Plus className="w-4 h-4 text-[#085078] dark:text-cyan-400 shrink-0" />
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">
             Nova Solicitação com Prazo
           </h2>
         </div>
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          Prazo obrigatório para envio do aluno
+        </span>
+      </div>
 
-        <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
-          {!fixedStudentId && (
+      <form onSubmit={handleCreate} className="space-y-4">
+        {!isEmbedded && (
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
+              Destinatários
+            </label>
+            <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 text-xs">
+              {(['ESTUDANTE', 'TURMA', 'VINCULO'] as const).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setEscopo(item)}
+                  className={`py-1.5 px-2 rounded-lg font-medium transition-colors cursor-pointer ${
+                    escopo === item
+                      ? 'bg-[#085078] text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {item === 'ESTUDANTE' ? 'Individual' : item === 'TURMA' ? 'Por Turma' : 'Por Modalidade'}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!isEmbedded && escopo === 'ESTUDANTE' && (
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
+              Estudante
+            </label>
+            <select
+              value={alunoId}
+              onChange={(e) => setAlunoId(e.target.value)}
+              className={selectClassName}
+            >
+              {studentsList.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nome} — {s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {!isEmbedded && escopo === 'TURMA' && (
+          <div className="space-y-3.5">
             <div className="space-y-1.5">
-              <label className="font-semibold text-slate-800 dark:text-slate-200 block">
-                Destinatários
-              </label>
-              <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
-                {(['ESTUDANTE', 'TURMA', 'VINCULO'] as const).map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => setEscopo(item)}
-                    className={`py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
-                      escopo === item
-                        ? 'bg-[#085078] text-white'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {item === 'ESTUDANTE' ? 'Individual' : item === 'TURMA' ? 'Por Turma' : 'Por Modalidade'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {!fixedStudentId && escopo === 'ESTUDANTE' && (
-            <div className="space-y-1">
-              <label className="font-semibold text-slate-800 dark:text-slate-200 block">
-                Estudante
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
+                Turma
               </label>
               <select
-                value={alunoId}
-                onChange={(e) => setAlunoId(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                value={turmaId}
+                onChange={(e) => setTurmaId(e.target.value)}
+                className={selectClassName}
               >
-                {studentsList.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nome} — {s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {!fixedStudentId && escopo === 'TURMA' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-800 dark:text-slate-200 block">
-                  Turma
-                </label>
-                <select
-                  value={turmaId}
-                  onChange={(e) => setTurmaId(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
-                >
-                  {turmas.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.codigo} — {t.nomeCurso}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-800 dark:text-slate-200 block">
-                  Filtrar Modalidade
-                </label>
-                <select
-                  value={turmaVinculoFiltro}
-                  onChange={(e) => setTurmaVinculoFiltro(e.target.value as 'ALL' | TipoVinculo)}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
-                >
-                  <option value="ALL">Aprendizes e Estagiários</option>
-                  <option value="APRENDIZ">Somente Jovem Aprendiz</option>
-                  <option value="ESTAGIARIO">Somente Estagiário</option>
-                </select>
-              </div>
-            </div>
-          )}
-
-          {!fixedStudentId && escopo === 'VINCULO' && (
-            <div className="space-y-1">
-              <label className="font-semibold text-slate-800 dark:text-slate-200 block">
-                Modalidade do Vínculo
-              </label>
-              <select
-                value={tipoVinculoFiltro}
-                onChange={(e) => setTipoVinculoFiltro(e.target.value as TipoVinculo)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
-              >
-                <option value="APRENDIZ">Jovem Aprendiz</option>
-                <option value="ESTAGIARIO">Estagiário (TCE)</option>
-              </select>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="font-semibold text-slate-800 dark:text-slate-200 block">
-                Tipo de Documento
-              </label>
-              <select
-                value={activeTipoDocumento}
-                onChange={(e) => setTipoDocumento(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
-              >
-                {availableDocTypes.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
+                {turmas.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.codigo} — {t.nomeCurso}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="space-y-1">
-              <label className="font-semibold text-slate-800 dark:text-slate-200 block">
-                Etapa / Fase
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
+                Filtrar Modalidade
               </label>
               <select
-                value={faseContrato}
-                onChange={(e) => setFaseContrato(e.target.value as FaseDocumentoContrato)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                value={turmaVinculoFiltro}
+                onChange={(e) => setTurmaVinculoFiltro(e.target.value as 'ALL' | TipoVinculo)}
+                className={selectClassName}
               >
-                <option value="CONTRATACAO">Contratação</option>
-                <option value="DURANTE_CONTRATO">Durante o Contrato</option>
+                <option value="ALL">Aprendizes e Estagiários</option>
+                <option value="APRENDIZ">Somente Jovem Aprendiz</option>
+                <option value="ESTAGIARIO">Somente Estagiário</option>
               </select>
             </div>
           </div>
+        )}
 
-          {effectiveTargetVinculo === 'MIXED' && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-              Para solicitar CTPS (Aprendiz), TCE ou Apólice de Seguro (Estagiário), selecione a modalidade correspondente.
-            </p>
-          )}
+        {!isEmbedded && escopo === 'VINCULO' && (
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
+              Modalidade do Vínculo
+            </label>
+            <select
+              value={tipoVinculoFiltro}
+              onChange={(e) => setTipoVinculoFiltro(e.target.value as TipoVinculo)}
+              className={selectClassName}
+            >
+              <option value="APRENDIZ">Jovem Aprendiz</option>
+              <option value="ESTAGIARIO">Estagiário (TCE)</option>
+            </select>
+          </div>
+        )}
 
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-800 dark:text-slate-200 block">
+        <div className={isEmbedded ? 'grid grid-cols-1 md:grid-cols-12 gap-4' : 'space-y-4'}>
+          <div className={isEmbedded ? 'md:col-span-7 space-y-1.5' : 'space-y-1.5'}>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
+              Tipo de Documento
+            </label>
+            <select
+              value={activeTipoDocumento}
+              onChange={(e) => setTipoDocumento(e.target.value)}
+              className={selectClassName}
+            >
+              {availableDocTypes.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={isEmbedded ? 'md:col-span-5 space-y-1.5' : 'space-y-1.5'}>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
+              Etapa / Fase
+            </label>
+            <select
+              value={faseContrato}
+              onChange={(e) => setFaseContrato(e.target.value as FaseDocumentoContrato)}
+              className={selectClassName}
+            >
+              <option value="CONTRATACAO">Contratação</option>
+              <option value="DURANTE_CONTRATO">Durante o Contrato</option>
+            </select>
+          </div>
+        </div>
+
+        {effectiveTargetVinculo === 'MIXED' && (
+          <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
+            Para solicitar CTPS (Aprendiz), TCE ou Apólice de Seguro (Estagiário), selecione a modalidade correspondente.
+          </p>
+        )}
+
+        <div className={isEmbedded ? 'grid grid-cols-1 md:grid-cols-12 gap-4' : 'space-y-4'}>
+          <div className={isEmbedded ? 'md:col-span-7 space-y-1.5' : 'space-y-1.5'}>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
               Título da Solicitação
             </label>
             <input
@@ -458,325 +495,371 @@ export default function SolicitacoesPrazoManager({
               minLength={3}
               value={titulo}
               onChange={(e) => setTitulo(e.target.value)}
-              placeholder="Ex: Declaração de Matrícula 2026.2 ou Termo Aditivo"
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+              placeholder={titlePlaceholder}
+              className={inputClassName}
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-800 dark:text-slate-200 block">
-              Data e Hora Limite (Prazo Obrigatório)
+          <div className={isEmbedded ? 'md:col-span-5 space-y-1.5' : 'space-y-1.5'}>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
+              Data e Hora Limite
             </label>
             <input
               type="datetime-local"
               required
               value={prazoLimite}
               onChange={(e) => setPrazoLimite(e.target.value)}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+              className={inputClassName}
             />
           </div>
+        </div>
 
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-800 dark:text-slate-200 block">
-              Instruções ao Estudante (opcional)
-            </label>
-            <textarea
-              rows={2}
-              value={descricao}
-              onChange={(e) => setDescricao(e.target.value)}
-              placeholder="Orientações sobre assinatura, validade ou formato..."
-              className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
-            />
-          </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
+            Instruções ao Estudante <span className="font-normal text-slate-400">(opcional)</span>
+          </label>
+          <textarea
+            rows={2}
+            value={descricao}
+            onChange={(e) => setDescricao(e.target.value)}
+            placeholder="Orientações sobre assinatura, validade ou formato..."
+            className="w-full p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#085078] dark:focus:border-cyan-500 transition-colors"
+          />
+        </div>
 
+        <div className={isEmbedded ? 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1' : 'pt-1'}>
+          {isEmbedded && (
+            <p className="text-xs text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>Envios avulsos do estudante permanecem bloqueados fora destas solicitações.</span>
+            </p>
+          )}
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full h-10 rounded-lg bg-[#085078] hover:bg-[#063f60] text-white font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+            className={`${
+              isEmbedded ? 'w-full sm:w-auto px-5 shrink-0' : 'w-full'
+            } h-10 rounded-lg bg-[#085078] hover:bg-[#063f60] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50`}
           >
             {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             <span>Atribuir Solicitação com Prazo</span>
           </button>
-        </form>
+        </div>
+      </form>
+    </div>
+  );
+
+  const trackingSection = (
+    <div
+      className={
+        isEmbedded
+          ? 'space-y-4'
+          : 'lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-4 shadow-sm'
+      }
+    >
+      {/* Cabeçalho compacto + resumo discreto */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+            Acompanhamento de Prazos
+          </h2>
+          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            {baseSolicitacoes.length}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <span>
+            <strong className="text-slate-700 dark:text-slate-200">{emAbertoCount}</strong> em aberto
+          </span>
+          <span>•</span>
+          <span>
+            <strong className={statusCounts.ATRASADO > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200'}>
+              {statusCounts.ATRASADO}
+            </strong>{' '}
+            em atraso
+          </span>
+          <span>•</span>
+          <span>
+            <strong className="text-emerald-600 dark:text-emerald-400">{statusCounts.CONCLUIDO}</strong> concluídas
+          </span>
+        </div>
       </div>
 
-      {/* Painel de Acompanhamento de Prazos e Status */}
-      <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Acompanhamento de Solicitações & Prazos ({scopedSolicitacoes.length})
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Envios avulsos do estudante permanecem bloqueados fora destas solicitações.
-            </p>
-          </div>
-        </div>
-
-        {/* Mini KPIs clicáveis para acompanhamento imediato */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {kpiCards.map((kpi) => {
-            const active = filtroSituacao === kpi.key;
-            return (
-              <button
-                key={kpi.key}
-                type="button"
-                onClick={() => setFiltroSituacao(active ? 'ALL' : kpi.key)}
-                className={`p-2.5 rounded-lg border border-l-4 ${kpi.accent} text-left transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#085078]/10 border-slate-300 dark:bg-cyan-950/30 dark:border-slate-700'
-                    : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  {kpi.label}
-                </span>
-                <span className="text-base font-bold font-mono text-slate-900 dark:text-white">
-                  {kpi.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Filtros de busca, modalidade e situação */}
-        <div className="flex flex-wrap items-center gap-2">
-          {!fixedStudentId && (
-            <div className="relative flex-1 min-w-[180px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={buscaLista}
-                onChange={(e) => setBuscaLista(e.target.value)}
-                placeholder="Buscar estudante ou título..."
-                className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
-              />
-            </div>
-          )}
-
-          {!fixedStudentId && (
-            <select
-              value={filtroVinculoLista}
-              onChange={(e) => setFiltroVinculoLista(e.target.value as 'ALL' | TipoVinculo)}
-              className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200 font-medium focus:outline-none cursor-pointer"
+      {/* Linha única de filtros por status (substitui os 6 cartões isolados) */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {filterPills.map((pill) => {
+          const active = filtroSituacao === pill.key;
+          const showCount = pill.key === 'ALL' || pill.count > 0;
+          return (
+            <button
+              key={pill.key}
+              type="button"
+              onClick={() => setFiltroSituacao(pill.key)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                active
+                  ? 'bg-[#085078] text-white border-[#085078]'
+                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
             >
-              <option value="ALL">Aprendizes e Estagiários</option>
-              <option value="APRENDIZ">Somente Aprendizes</option>
-              <option value="ESTAGIARIO">Somente Estagiários</option>
-            </select>
-          )}
-
-          <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
-            <Filter className="w-3.5 h-3.5 text-slate-400" />
-            <select
-              value={filtroSituacao}
-              onChange={(e) => setFiltroSituacao(e.target.value as 'ALL' | SituacaoPrazo)}
-              className="bg-transparent text-slate-700 dark:text-slate-200 font-medium focus:outline-none cursor-pointer"
-            >
-              <option value="ALL">Todas as situações</option>
-              <option value="PENDENTE">Aguardando envio</option>
-              <option value="PROXIMO_PRAZO">Próximo do prazo</option>
-              <option value="ATRASADO">Atrasado</option>
-              <option value="ENVIADO">Enviado / Em análise</option>
-              <option value="RECUSADO_REENVIO">Recusado para reenvio</option>
-              <option value="CONCLUIDO">Concluído</option>
-              <option value="CANCELADO">Cancelado</option>
-            </select>
-          </div>
-        </div>
-
-        {scopedSolicitacoes.length === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-lg">
-            Nenhuma solicitação encontrada para os filtros selecionados.
-          </div>
-        ) : (
-          <div className="space-y-3 max-h-[560px] overflow-y-auto pr-1">
-            {scopedSolicitacoes.map((sol) => {
-              const st = studentsList.find((item) => item.id === sol.alunoId);
-              const badge = getSituacaoPrazoBadge(sol.situacaoPrazo);
-              const entregaBadge = getSituacaoEntregaBadge(sol.situacaoEntrega);
-              const isHistOpen = expandedHistId === sol.id;
-              const isEditingPrazo = editingPrazoId === sol.id;
-              const tipoDocLabel = getSolicitacaoDocLabel(
-                String(sol.tipoDocumento),
-                st?.tipoVinculo || 'APRENDIZ'
-              );
-
-              return (
-                <div
-                  key={sol.id}
-                  className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2.5 text-xs"
+              <span>{pill.label}</span>
+              {showCount && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-semibold ${
+                    active
+                      ? 'bg-white/20 text-white'
+                      : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-slate-900 dark:text-white">{sol.titulo}</span>
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
-                          {tipoDocLabel}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
-                          {sol.faseContrato === 'CONTRATACAO' ? 'Contratação' : 'Durante o Contrato'}
-                        </span>
-                      </div>
-                      {!fixedStudentId && st && (
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className="font-medium text-slate-700 dark:text-slate-300">
-                            {st.nome}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                              st.tipoVinculo === 'APRENDIZ'
-                                ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-300'
-                                : 'bg-violet-500/10 text-violet-700 dark:text-violet-300'
-                            }`}
-                          >
-                            {st.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
-                          </span>
-                          {st.instituicao && <span>• {st.instituicao}</span>}
-                          {st.empresa && <span>• {st.empresa}</span>}
-                        </div>
-                      )}
-                    </div>
+                  {pill.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${badge.className}`}>
-                        {badge.label}
+      {/* Busca e filtro de modalidade apenas na visão global */}
+      {!isEmbedded && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={buscaLista}
+              onChange={(e) => setBuscaLista(e.target.value)}
+              placeholder="Buscar estudante ou título..."
+              className="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+            />
+          </div>
+
+          <select
+            value={filtroVinculoLista}
+            onChange={(e) => setFiltroVinculoLista(e.target.value as 'ALL' | TipoVinculo)}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200 font-medium focus:outline-none cursor-pointer"
+          >
+            <option value="ALL">Aprendizes e Estagiários</option>
+            <option value="APRENDIZ">Somente Aprendizes</option>
+            <option value="ESTAGIARIO">Somente Estagiários</option>
+          </select>
+        </div>
+      )}
+
+      {scopedSolicitacoes.length === 0 ? (
+        <div className="py-8 px-4 text-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-lg">
+          {baseSolicitacoes.length === 0
+            ? 'Nenhuma solicitação atribuída até o momento. Use o formulário acima para definir o primeiro documento com prazo.'
+            : 'Nenhuma solicitação encontrada para o filtro selecionado.'}
+        </div>
+      ) : (
+        <div
+          className={`rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-900 ${
+            !isEmbedded ? 'max-h-[560px] overflow-y-auto' : ''
+          }`}
+        >
+          {scopedSolicitacoes.map((sol) => {
+            const st = studentsList.find((item) => item.id === sol.alunoId);
+            const badge = getSituacaoPrazoBadge(sol.situacaoPrazo);
+            const entregaBadge = getSituacaoEntregaBadge(sol.situacaoEntrega);
+            const isHistOpen = expandedHistId === sol.id;
+            const isEditingPrazo = editingPrazoId === sol.id;
+            const tipoDocLabel = getSolicitacaoDocLabel(
+              String(sol.tipoDocumento),
+              st?.tipoVinculo || 'APRENDIZ'
+            );
+
+            return (
+              <div
+                key={sol.id}
+                className="p-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors space-y-2.5 text-xs"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                        {sol.titulo}
                       </span>
-                      {entregaBadge && (
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${entregaBadge.className}`}>
-                          {entregaBadge.label}
-                        </span>
-                      )}
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                        {tipoDocLabel}
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        • {sol.faseContrato === 'CONTRATACAO' ? 'Contratação' : 'Durante o Contrato'}
+                      </span>
                     </div>
+                    {!isEmbedded && st && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="font-medium text-slate-700 dark:text-slate-300">
+                          {st.nome}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                            st.tipoVinculo === 'APRENDIZ'
+                              ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-300'
+                              : 'bg-violet-500/10 text-violet-700 dark:text-violet-300'
+                          }`}
+                        >
+                          {st.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
+                        </span>
+                        {st.instituicao && <span>• {st.instituicao}</span>}
+                        {st.empresa && <span>• {st.empresa}</span>}
+                      </div>
+                    )}
                   </div>
 
-                  {sol.justificativaRecusa && (
-                    <div className="border-l-4 border-l-rose-500 bg-rose-500/5 p-2.5 rounded-r-lg text-[11px] text-rose-700 dark:text-rose-300">
-                      <strong>Justificativa da recusa:</strong> {sol.justificativaRecusa}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600 dark:text-slate-300">
-                    <div className="flex flex-wrap items-center gap-3 font-mono">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 text-[#085078] dark:text-cyan-400" />
-                        Prazo: {formatDeadlineBr(sol.prazoLimite)}
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badge.className}`}>
+                      {badge.label}
+                    </span>
+                    {entregaBadge && (
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${entregaBadge.className}`}>
+                        {entregaBadge.label}
                       </span>
-                      {sol.enviadoEm && (
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                          Entregue em {formatDeadlineBr(sol.enviadoEm)}
-                        </span>
-                      )}
-                    </div>
+                    )}
+                  </div>
+                </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {!fixedStudentId && sol.status === 'ENVIADO' && sol.documentoId && (
-                        <Link
-                          href={`/coordenador/dossies?student=${sol.alunoId}&doc=${sol.documentoId}`}
-                          className="px-2.5 py-1 rounded-lg bg-[#085078] hover:bg-[#063f60] text-white text-[11px] font-medium inline-flex items-center gap-1"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                          <span>Analisar</span>
-                        </Link>
-                      )}
-                      {sol.status !== 'CONCLUIDO' && sol.status !== 'CANCELADO' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingPrazoId(isEditingPrazo ? null : sol.id);
-                            setNovoPrazo(toDateTimeLocalInput(sol.prazoLimite));
-                          }}
-                          className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Clock className="w-3 h-3" />
-                          <span>Alterar Prazo</span>
-                        </button>
-                      )}
-                      {sol.status !== 'CONCLUIDO' && sol.status !== 'CANCELADO' && (
-                        <button
-                          type="button"
-                          onClick={() => handleCancelSolicitacao(sol)}
-                          className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Ban className="w-3 h-3" />
-                          <span>Cancelar</span>
-                        </button>
-                      )}
+                {sol.justificativaRecusa && (
+                  <div className="border-l-4 border-l-rose-500 bg-rose-500/5 px-3 py-2 rounded-r-lg text-xs text-rose-700 dark:text-rose-300">
+                    <strong>Justificativa da recusa:</strong> {sol.justificativaRecusa}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                  <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-[#085078] dark:text-cyan-400" />
+                      Prazo: {formatDeadlineBr(sol.prazoLimite)}
+                    </span>
+                    {sol.enviadoEm && (
+                      <span className="text-slate-500 dark:text-slate-400">
+                        • Entregue em {formatDeadlineBr(sol.enviadoEm)}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {!isEmbedded && sol.status === 'ENVIADO' && sol.documentoId && (
+                      <Link
+                        href={`/coordenador/dossies?student=${sol.alunoId}&doc=${sol.documentoId}`}
+                        className="px-2.5 py-1 rounded-lg bg-[#085078] hover:bg-[#063f60] text-white text-[11px] font-medium inline-flex items-center gap-1"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        <span>Analisar</span>
+                      </Link>
+                    )}
+                    {sol.status !== 'CONCLUIDO' && sol.status !== 'CANCELADO' && (
                       <button
                         type="button"
-                        onClick={() => setExpandedHistId(isHistOpen ? null : sol.id)}
+                        onClick={() => {
+                          setEditingPrazoId(isEditingPrazo ? null : sol.id);
+                          setNovoPrazo(toDateTimeLocalInput(sol.prazoLimite));
+                        }}
                         className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <History className="w-3 h-3" />
-                        <span>Histórico ({sol.historicoPrazos.length})</span>
+                        <Clock className="w-3 h-3" />
+                        <span>Alterar Prazo</span>
+                      </button>
+                    )}
+                    {sol.status !== 'CONCLUIDO' && sol.status !== 'CANCELADO' && (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelSolicitacao(sol)}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Ban className="w-3 h-3" />
+                        <span>Cancelar</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setExpandedHistId(isHistOpen ? null : sol.id)}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <History className="w-3 h-3" />
+                      <span>Histórico ({sol.historicoPrazos.length})</span>
+                    </button>
+                  </div>
+                </div>
+
+                {isEditingPrazo && (
+                  <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <input
+                        type="datetime-local"
+                        value={novoPrazo}
+                        onChange={(e) => setNovoPrazo(e.target.value)}
+                        className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={motivoPrazo}
+                        onChange={(e) => setMotivoPrazo(e.target.value)}
+                        placeholder="Motivo da alteração do prazo..."
+                        className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingPrazoId(null)}
+                        className="px-3 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveNovoPrazo(sol)}
+                        className="px-3.5 py-1.5 rounded-lg text-xs bg-[#085078] hover:bg-[#063f60] text-white font-medium cursor-pointer"
+                      >
+                        Salvar Prazo
                       </button>
                     </div>
                   </div>
+                )}
 
-                  {isEditingPrazo && (
-                    <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-2">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                          type="datetime-local"
-                          value={novoPrazo}
-                          onChange={(e) => setNovoPrazo(e.target.value)}
-                          className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-                        />
-                        <input
-                          type="text"
-                          value={motivoPrazo}
-                          onChange={(e) => setMotivoPrazo(e.target.value)}
-                          placeholder="Motivo da alteração do prazo..."
-                          className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-                        />
-                      </div>
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setEditingPrazoId(null)}
-                          className="px-3 py-1 rounded-lg text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                        >
-                          Cancelar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSaveNovoPrazo(sol)}
-                          className="px-3 py-1 rounded-lg text-[11px] bg-[#085078] text-white font-medium cursor-pointer"
-                        >
-                          Salvar Prazo
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {isHistOpen && (
-                    <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-1.5">
-                      {sol.historicoPrazos.map((h, idx) => (
-                        <div
-                          key={idx}
-                          className="text-[11px] flex items-start justify-between gap-2 border-b last:border-b-0 border-slate-100 dark:border-slate-800 pb-1 last:pb-0"
-                        >
-                          <div>
-                            <span className="font-semibold text-slate-800 dark:text-slate-200">
-                              {h.evento}
-                            </span>
-                            {h.detalhe && (
-                              <p className="text-slate-500 dark:text-slate-400">{h.detalhe}</p>
-                            )}
-                          </div>
-                          <span className="font-mono text-[10px] text-slate-400 shrink-0 text-right">
-                            {formatDeadlineBr(h.prazo_limite)} • {h.ator}
+                {isHistOpen && (
+                  <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                    {sol.historicoPrazos.map((h, idx) => (
+                      <div
+                        key={idx}
+                        className="text-[11px] flex items-start justify-between gap-2 pb-1 last:pb-0"
+                      >
+                        <div>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            {h.evento}
                           </span>
+                          {h.detalhe && (
+                            <p className="text-slate-500 dark:text-slate-400">{h.detalhe}</p>
+                          )}
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+                        <span className="font-mono text-[10px] text-slate-400 shrink-0 text-right">
+                          {formatDeadlineBr(h.prazo_limite)} • {h.ator}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  if (isEmbedded) {
+    return (
+      <div className="space-y-6">
+        {formSection}
+        {trackingSection}
       </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {formSection}
+      {trackingSection}
     </div>
   );
 }

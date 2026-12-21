@@ -6,6 +6,7 @@ import { useApp } from '@/context/AppContext';
 import { cn, scrollToTop } from '@/lib/utils';
 import { TipoVinculo } from '@/lib/types';
 import DossierViewer from './DossierViewer';
+import EmpresaCombobox from './EmpresaCombobox';
 
 interface StudentMasterListProps {
   initialStudentId?: string;
@@ -18,6 +19,7 @@ interface EditFormState {
   email: string;
   matricula: string;
   empresa: string;
+  empresaId: string | null;
   tipoVinculo: TipoVinculo;
   dataAdmissao: string;
   turmaId: string;
@@ -32,7 +34,7 @@ export default function StudentMasterList({
   initialDocId,
   initialTurmaId,
 }: StudentMasterListProps) {
-  const { studentsList, turmas, currentRole, updateStudent, removeStudent, setToastMessage } = useApp();
+  const { studentsList, turmas, empresas, currentRole, updateStudent, removeStudent, setToastMessage } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTurma, setSelectedTurma] = useState<string>(initialTurmaId || 'ALL');
   const [selectedRisk, setSelectedRisk] = useState<string>('ALL');
@@ -51,6 +53,7 @@ export default function StudentMasterList({
     email: '',
     matricula: '',
     empresa: '',
+    empresaId: null,
     tipoVinculo: 'APRENDIZ',
     dataAdmissao: '',
     turmaId: '',
@@ -128,11 +131,20 @@ export default function StudentMasterList({
     studentsList.find((s) => s.id === activeStudentId) || processedStudents[0] || studentsList[0];
 
   const openEditModal = (s: typeof processedStudents[0]) => {
+    const matchedEmp =
+      (s.empresaId ? empresas.find((e) => e.id === s.empresaId) : undefined) ||
+      empresas.find(
+        (e) =>
+          e.razaoSocial.toLowerCase() === s.empresa.toLowerCase() ||
+          e.nomeFantasia.toLowerCase() === s.empresa.toLowerCase()
+      );
+
     setEditForm({
       nome: s.nome,
       email: s.email,
       matricula: s.matricula,
-      empresa: s.empresa,
+      empresa: matchedEmp?.razaoSocial || 'Empresa não vinculada',
+      empresaId: matchedEmp?.id ?? null,
       tipoVinculo: s.tipoVinculo,
       dataAdmissao: s.dataAdmissao || '',
       turmaId: s.turmaId,
@@ -152,11 +164,15 @@ export default function StudentMasterList({
     }
     setIsSaving(true);
     try {
+      const selectedEmpresa = editForm.empresaId
+        ? empresas.find((e) => e.id === editForm.empresaId)
+        : undefined;
       await updateStudent(editingStudentId, {
         nome: editForm.nome.trim(),
         email: editForm.email.trim(),
         matricula: editForm.matricula.trim(),
-        empresa: editForm.empresa.trim(),
+        empresaId: editForm.empresaId,
+        empresa: selectedEmpresa?.razaoSocial || 'Empresa não vinculada',
         dataAdmissao: editForm.dataAdmissao,
         turmaId: editForm.turmaId,
         curso: editForm.curso,
@@ -256,12 +272,19 @@ export default function StudentMasterList({
                 </div>
 
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300">Empresa Concedente</label>
-                  <input
-                    type="text"
-                    value={editForm.empresa}
-                    onChange={(e) => setEditForm((f) => ({ ...f, empresa: e.target.value }))}
-                    className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#085078] transition-all"
+                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Empresa Concedente
+                  </label>
+                  <EmpresaCombobox
+                    empresas={empresas}
+                    value={editForm.empresaId}
+                    onChange={(empresaId, emp) =>
+                      setEditForm((f) => ({
+                        ...f,
+                        empresaId,
+                        empresa: emp?.razaoSocial || 'Empresa não vinculada',
+                      }))
+                    }
                   />
                 </div>
 
@@ -538,21 +561,6 @@ export default function StudentMasterList({
 
   function renderStudentCard(s: typeof processedStudents[0]) {
     const isSelected = s.id === activeStudent?.id;
-    const badge =
-      s.nivelRisco === 'CRITICO'
-        ? {
-            label: 'Crítico',
-            className: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20',
-          }
-        : s.nivelRisco === 'MEDIO'
-        ? {
-            label: 'Atenção',
-            className: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20',
-          }
-        : {
-            label: 'Em Dia',
-            className: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
-          };
 
     const turmaCodigo =
       turmas.find((t) => t.id === s.turmaId)?.codigo ||
@@ -581,20 +589,15 @@ export default function StudentMasterList({
           <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
             {s.nome}
           </p>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span
-              className={`text-[10px] font-medium px-1.5 py-0.5 rounded-md ${
-                s.tipoVinculo === 'APRENDIZ'
-                  ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-400 border border-[#085078]/20 dark:border-cyan-500/20'
-                  : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20'
-              }`}
-            >
-              {s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
-            </span>
-            <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md ${badge.className}`}>
-              {badge.label}
-            </span>
-          </div>
+          <span
+            className={`shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-md ${
+              s.tipoVinculo === 'APRENDIZ'
+                ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-400 border border-[#085078]/20 dark:border-cyan-500/20'
+                : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20'
+            }`}
+          >
+            {s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
+          </span>
         </div>
 
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">

@@ -14,9 +14,6 @@ export default function CoordinatorHeader() {
     currentCoordinatorUser?.affiliationType === 'EMPRESA' && currentCoordinatorUser?.empresa
       ? currentCoordinatorUser.empresa
       : activeInstitution || 'Instituição Conveniada';
-  const registro = currentCoordinatorUser?.id
-    ? `ID #${currentCoordinatorUser.id.toUpperCase()}`
-    : null;
 
   // Iniciais para avatar limpo e minimalista (sem ícone de chapéu ou badges)
   const initials = coordinatorName
@@ -61,14 +58,6 @@ export default function CoordinatorHeader() {
             <span>{cargo}</span>
             <span className="text-slate-300 dark:text-slate-600 select-none">•</span>
             <span>{instituicao}</span>
-            {registro && (
-              <>
-                <span className="text-slate-300 dark:text-slate-600 select-none">•</span>
-                <span className="text-slate-400 dark:text-slate-500 font-mono text-xs">
-                  {registro}
-                </span>
-              </>
-            )}
           </p>
         </div>
       </div>

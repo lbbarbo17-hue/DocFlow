@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Ban,
@@ -13,6 +13,7 @@ import {
   Plus,
   Search,
   Send,
+  X,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import {
@@ -23,11 +24,15 @@ import {
 } from '@/lib/types';
 import { ApiError } from '@/lib/api';
 import {
+  formatPrazoHistoricoEvento,
+  formatSolicitacaoTitulo,
   getSituacaoEntregaBadge,
   getSituacaoPrazoBadge,
   getSolicitacaoDocLabel,
+  isDocLabelRedundantInTitle,
 } from '@/domains/solicitacoes/domain/solicitacaoRules';
 import { formatDeadlineBr, toDateTimeLocalInput } from '@/lib/utils';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 interface SolicitacoesPrazoManagerProps {
   fixedStudentId?: string;
@@ -88,10 +93,21 @@ export default function SolicitacoesPrazoManager({
   const [filtroSituacao, setFiltroSituacao] = useState<'ALL' | SituacaoPrazo>('ALL');
   const [filtroVinculoLista, setFiltroVinculoLista] = useState<'ALL' | TipoVinculo>('ALL');
   const [buscaLista, setBuscaLista] = useState<string>('');
-  const [expandedHistId, setExpandedHistId] = useState<string | null>(null);
+  const [historyModalId, setHistoryModalId] = useState<string | null>(null);
   const [editingPrazoId, setEditingPrazoId] = useState<string | null>(null);
   const [novoPrazo, setNovoPrazo] = useState<string>('');
   const [motivoPrazo, setMotivoPrazo] = useState<string>('');
+
+  useEffect(() => {
+    if (!historyModalId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setHistoryModalId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [historyModalId]);
 
   const selectedStudent = useMemo(() => {
     const id = fixedStudentId || alunoId;
@@ -278,7 +294,7 @@ export default function SolicitacoesPrazoManager({
       await cancelSolicitacao(sol.id, 'Solicitação cancelada pela coordenação.');
       setToastMessage({
         title: 'Solicitação cancelada',
-        desc: `A solicitação '${sol.titulo}' foi cancelada.`,
+        desc: `A solicitação '${formatSolicitacaoTitulo(sol.titulo)}' foi cancelada.`,
         type: 'info',
       });
     } catch (err) {
@@ -323,11 +339,37 @@ export default function SolicitacoesPrazoManager({
       ? 'Ex: Declaração de Matrícula 2026.2'
       : 'Ex: Frequência Escolar 2026.2';
 
+  const studentOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      studentsList.map((s) => ({
+        value: s.id,
+        label: s.nome,
+        badge: s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário',
+        badgeTone: s.tipoVinculo === 'APRENDIZ' ? 'aprendiz' : 'estagiario',
+      })),
+    [studentsList]
+  );
+
+  const turmaOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      turmas.map((t) => ({
+        value: t.id,
+        label: `${t.codigo} — ${t.nomeCurso}`,
+      })),
+    [turmas]
+  );
+
+  const docTypeOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      availableDocTypes.map((t) => ({
+        value: t.value,
+        label: t.label,
+      })),
+    [availableDocTypes]
+  );
+
   const inputClassName =
     'w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#085078] dark:focus:border-cyan-500 transition-colors';
-
-  const selectClassName =
-    'w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#085078] dark:focus:border-cyan-500 transition-colors cursor-pointer';
 
   const formSection = (
     <div
@@ -379,17 +421,16 @@ export default function SolicitacoesPrazoManager({
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
               Estudante
             </label>
-            <select
+            <EnterpriseSelect
+              ariaLabel="Estudante"
+              options={studentOptions}
               value={alunoId}
-              onChange={(e) => setAlunoId(e.target.value)}
-              className={selectClassName}
-            >
-              {studentsList.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.nome} — {s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
-                </option>
-              ))}
-            </select>
+              onChange={setAlunoId}
+              searchable
+              searchPlaceholder="Buscar estudante por nome..."
+              emptyMessage="Nenhum estudante encontrado."
+              placeholder="Selecione um estudante..."
+            />
           </div>
         )}
 
@@ -399,32 +440,39 @@ export default function SolicitacoesPrazoManager({
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
                 Turma
               </label>
-              <select
+              <EnterpriseSelect
+                ariaLabel="Turma"
+                options={turmaOptions}
                 value={turmaId}
-                onChange={(e) => setTurmaId(e.target.value)}
-                className={selectClassName}
-              >
-                {turmas.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.codigo} — {t.nomeCurso}
-                  </option>
-                ))}
-              </select>
+                onChange={setTurmaId}
+                placeholder="Selecione uma turma..."
+              />
             </div>
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
                 Filtrar Modalidade
               </label>
-              <select
+              <EnterpriseSelect
+                ariaLabel="Filtrar Modalidade"
                 value={turmaVinculoFiltro}
-                onChange={(e) => setTurmaVinculoFiltro(e.target.value as 'ALL' | TipoVinculo)}
-                className={selectClassName}
-              >
-                <option value="ALL">Aprendizes e Estagiários</option>
-                <option value="APRENDIZ">Somente Jovem Aprendiz</option>
-                <option value="ESTAGIARIO">Somente Estagiário</option>
-              </select>
+                onChange={(val) => setTurmaVinculoFiltro(val as 'ALL' | TipoVinculo)}
+                options={[
+                  { value: 'ALL', label: 'Aprendizes e Estagiários' },
+                  {
+                    value: 'APRENDIZ',
+                    label: 'Somente Jovem Aprendiz',
+                    badge: 'Aprendiz',
+                    badgeTone: 'aprendiz',
+                  },
+                  {
+                    value: 'ESTAGIARIO',
+                    label: 'Somente Estagiário',
+                    badge: 'Estagiário',
+                    badgeTone: 'estagiario',
+                  },
+                ]}
+              />
             </div>
           </div>
         )}
@@ -434,14 +482,25 @@ export default function SolicitacoesPrazoManager({
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
               Modalidade do Vínculo
             </label>
-            <select
+            <EnterpriseSelect
+              ariaLabel="Modalidade do Vínculo"
               value={tipoVinculoFiltro}
-              onChange={(e) => setTipoVinculoFiltro(e.target.value as TipoVinculo)}
-              className={selectClassName}
-            >
-              <option value="APRENDIZ">Jovem Aprendiz</option>
-              <option value="ESTAGIARIO">Estagiário (TCE)</option>
-            </select>
+              onChange={(val) => setTipoVinculoFiltro(val as TipoVinculo)}
+              options={[
+                {
+                  value: 'APRENDIZ',
+                  label: 'Jovem Aprendiz',
+                  badge: 'Aprendiz',
+                  badgeTone: 'aprendiz',
+                },
+                {
+                  value: 'ESTAGIARIO',
+                  label: 'Estagiário (TCE)',
+                  badge: 'Estagiário',
+                  badgeTone: 'estagiario',
+                },
+              ]}
+            />
           </div>
         )}
 
@@ -450,31 +509,28 @@ export default function SolicitacoesPrazoManager({
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
               Tipo de Documento
             </label>
-            <select
+            <EnterpriseSelect
+              ariaLabel="Tipo de Documento"
+              options={docTypeOptions}
               value={activeTipoDocumento}
-              onChange={(e) => setTipoDocumento(e.target.value)}
-              className={selectClassName}
-            >
-              {availableDocTypes.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
+              onChange={setTipoDocumento}
+              placeholder="Selecione o tipo de documento..."
+            />
           </div>
 
           <div className={isEmbedded ? 'md:col-span-5 space-y-1.5' : 'space-y-1.5'}>
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
               Etapa / Fase
             </label>
-            <select
+            <EnterpriseSelect
+              ariaLabel="Etapa / Fase"
               value={faseContrato}
-              onChange={(e) => setFaseContrato(e.target.value as FaseDocumentoContrato)}
-              className={selectClassName}
-            >
-              <option value="CONTRATACAO">Contratação</option>
-              <option value="DURANTE_CONTRATO">Durante o Contrato</option>
-            </select>
+              onChange={(val) => setFaseContrato(val as FaseDocumentoContrato)}
+              options={[
+                { value: 'CONTRATACAO', label: 'Contratação' },
+                { value: 'DURANTE_CONTRATO', label: 'Durante o Contrato' },
+              ]}
+            />
           </div>
         </div>
 
@@ -633,15 +689,29 @@ export default function SolicitacoesPrazoManager({
             />
           </div>
 
-          <select
-            value={filtroVinculoLista}
-            onChange={(e) => setFiltroVinculoLista(e.target.value as 'ALL' | TipoVinculo)}
-            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200 font-medium focus:outline-none cursor-pointer"
-          >
-            <option value="ALL">Aprendizes e Estagiários</option>
-            <option value="APRENDIZ">Somente Aprendizes</option>
-            <option value="ESTAGIARIO">Somente Estagiários</option>
-          </select>
+          <div className="w-full sm:w-56 shrink-0">
+            <EnterpriseSelect
+              ariaLabel="Filtrar modalidade da lista"
+              size="sm"
+              value={filtroVinculoLista}
+              onChange={(val) => setFiltroVinculoLista(val as 'ALL' | TipoVinculo)}
+              options={[
+                { value: 'ALL', label: 'Aprendizes e Estagiários' },
+                {
+                  value: 'APRENDIZ',
+                  label: 'Somente Aprendizes',
+                  badge: 'Aprendiz',
+                  badgeTone: 'aprendiz',
+                },
+                {
+                  value: 'ESTAGIARIO',
+                  label: 'Somente Estagiários',
+                  badge: 'Estagiário',
+                  badgeTone: 'estagiario',
+                },
+              ]}
+            />
+          </div>
         </div>
       )}
 
@@ -653,65 +723,88 @@ export default function SolicitacoesPrazoManager({
         </div>
       ) : (
         <div
-          className={`rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-900 ${
-            !isEmbedded ? 'max-h-[560px] overflow-y-auto' : ''
+          className={`space-y-3 ${
+            !isEmbedded ? 'max-h-[600px] overflow-y-auto pr-1' : ''
           }`}
         >
           {scopedSolicitacoes.map((sol) => {
             const st = studentsList.find((item) => item.id === sol.alunoId);
             const badge = getSituacaoPrazoBadge(sol.situacaoPrazo);
             const entregaBadge = getSituacaoEntregaBadge(sol.situacaoEntrega);
-            const isHistOpen = expandedHistId === sol.id;
             const isEditingPrazo = editingPrazoId === sol.id;
             const tipoDocLabel = getSolicitacaoDocLabel(
               String(sol.tipoDocumento),
               st?.tipoVinculo || 'APRENDIZ'
             );
+            const tituloExibido = formatSolicitacaoTitulo(sol.titulo || tipoDocLabel);
+            const showDocComplement =
+              Boolean(sol.titulo) && !isDocLabelRedundantInTitle(tituloExibido, tipoDocLabel);
 
             return (
               <div
                 key={sol.id}
-                className="p-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors space-y-2.5 text-xs"
+                className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 transition-colors space-y-3 text-xs shadow-2xs"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 space-y-1">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                        {sol.titulo}
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
+                        {tituloExibido}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                        {tipoDocLabel}
-                      </span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        • {sol.faseContrato === 'CONTRATACAO' ? 'Contratação' : 'Durante o Contrato'}
-                      </span>
+                      {showDocComplement && (
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          • {tipoDocLabel}
+                        </span>
+                      )}
                     </div>
-                    {!isEmbedded && st && (
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="font-medium text-slate-700 dark:text-slate-300">
-                          {st.nome}
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                            st.tipoVinculo === 'APRENDIZ'
-                              ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-300'
-                              : 'bg-violet-500/10 text-violet-700 dark:text-violet-300'
-                          }`}
-                        >
-                          {st.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
-                        </span>
-                        {st.instituicao && <span>• {st.instituicao}</span>}
-                        {st.empresa && <span>• {st.empresa}</span>}
-                      </div>
-                    )}
+
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      {!isEmbedded && st && (
+                        <>
+                          <span className="font-medium text-slate-700 dark:text-slate-200">
+                            {st.nome}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                              st.tipoVinculo === 'APRENDIZ'
+                                ? 'bg-[#085078]/10 text-[#085078] border-[#085078]/20 dark:bg-cyan-500/10 dark:text-cyan-300 dark:border-cyan-500/20'
+                                : 'bg-violet-500/10 text-violet-700 border-violet-500/20 dark:text-violet-300 dark:border-violet-500/20'
+                            }`}
+                          >
+                            {st.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
+                          </span>
+                          <span className="text-slate-300 dark:text-slate-600 select-none">•</span>
+                        </>
+                      )}
+                      <span>
+                        {sol.faseContrato === 'CONTRATACAO' ? 'Contratação' : 'Durante o Contrato'}
+                      </span>
+                      <span className="text-slate-300 dark:text-slate-600 select-none">•</span>
+                      <span className="inline-flex items-center gap-1 font-mono text-slate-600 dark:text-slate-300">
+                        <Calendar className="w-3 h-3 text-[#085078] dark:text-cyan-400 shrink-0" />
+                        Prazo: {formatDeadlineBr(sol.prazoLimite)}
+                      </span>
+                      {sol.enviadoEm && (
+                        <>
+                          <span className="text-slate-300 dark:text-slate-600 select-none">•</span>
+                          <span className="font-mono">
+                            Entregue: {formatDeadlineBr(sol.enviadoEm)}
+                          </span>
+                        </>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badge.className}`}>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${badge.className}`}
+                    >
                       {badge.label}
                     </span>
                     {entregaBadge && (
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${entregaBadge.className}`}>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border whitespace-nowrap ${entregaBadge.className}`}
+                      >
                         {entregaBadge.label}
                       </span>
                     )}
@@ -724,65 +817,51 @@ export default function SolicitacoesPrazoManager({
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                  <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-[#085078] dark:text-cyan-400" />
-                      Prazo: {formatDeadlineBr(sol.prazoLimite)}
-                    </span>
-                    {sol.enviadoEm && (
-                      <span className="text-slate-500 dark:text-slate-400">
-                        • Entregue em {formatDeadlineBr(sol.enviadoEm)}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {!isEmbedded && sol.status === 'ENVIADO' && sol.documentoId && (
-                      <Link
-                        href={`/coordenador/dossies?student=${sol.alunoId}&doc=${sol.documentoId}`}
-                        className="px-2.5 py-1 rounded-lg bg-[#085078] hover:bg-[#063f60] text-white text-[11px] font-medium inline-flex items-center gap-1"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        <span>Analisar</span>
-                      </Link>
-                    )}
-                    {sol.status !== 'CONCLUIDO' && sol.status !== 'CANCELADO' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingPrazoId(isEditingPrazo ? null : sol.id);
-                          setNovoPrazo(toDateTimeLocalInput(sol.prazoLimite));
-                        }}
-                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Clock className="w-3 h-3" />
-                        <span>Alterar Prazo</span>
-                      </button>
-                    )}
-                    {sol.status !== 'CONCLUIDO' && sol.status !== 'CANCELADO' && (
-                      <button
-                        type="button"
-                        onClick={() => handleCancelSolicitacao(sol)}
-                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Ban className="w-3 h-3" />
-                        <span>Cancelar</span>
-                      </button>
-                    )}
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                  {!isEmbedded && sol.status === 'ENVIADO' && sol.documentoId && (
+                    <Link
+                      href={`/coordenador/dossies?student=${sol.alunoId}&doc=${sol.documentoId}`}
+                      className="px-2.5 py-1 rounded-lg bg-[#085078] hover:bg-[#063f60] text-white text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>Analisar</span>
+                    </Link>
+                  )}
+                  {sol.status !== 'CONCLUIDO' && sol.status !== 'CANCELADO' && (
                     <button
                       type="button"
-                      onClick={() => setExpandedHistId(isHistOpen ? null : sol.id)}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                      onClick={() => {
+                        setEditingPrazoId(isEditingPrazo ? null : sol.id);
+                        setNovoPrazo(toDateTimeLocalInput(sol.prazoLimite));
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-slate-700 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <History className="w-3 h-3" />
-                      <span>Histórico ({sol.historicoPrazos.length})</span>
+                      <Clock className="w-3 h-3" />
+                      <span>Alterar Prazo</span>
                     </button>
-                  </div>
+                  )}
+                  {sol.status !== 'CONCLUIDO' && sol.status !== 'CANCELADO' && (
+                    <button
+                      type="button"
+                      onClick={() => handleCancelSolicitacao(sol)}
+                      className="px-2.5 py-1 rounded-lg border border-transparent hover:border-rose-200/80 dark:hover:border-rose-900/50 hover:bg-rose-50/80 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Ban className="w-3 h-3" />
+                      <span>Cancelar</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setHistoryModalId(sol.id)}
+                    className="px-2.5 py-1 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-slate-700 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <History className="w-3 h-3" />
+                    <span>Histórico ({sol.historicoPrazos.length})</span>
+                  </button>
                 </div>
 
                 {isEditingPrazo && (
-                  <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                  <div className="pt-3 mt-1 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <input
                         type="datetime-local"
@@ -816,29 +895,6 @@ export default function SolicitacoesPrazoManager({
                     </div>
                   </div>
                 )}
-
-                {isHistOpen && (
-                  <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                    {sol.historicoPrazos.map((h, idx) => (
-                      <div
-                        key={idx}
-                        className="text-[11px] flex items-start justify-between gap-2 pb-1 last:pb-0"
-                      >
-                        <div>
-                          <span className="font-semibold text-slate-800 dark:text-slate-200">
-                            {h.evento}
-                          </span>
-                          {h.detalhe && (
-                            <p className="text-slate-500 dark:text-slate-400">{h.detalhe}</p>
-                          )}
-                        </div>
-                        <span className="font-mono text-[10px] text-slate-400 shrink-0 text-right">
-                          {formatDeadlineBr(h.prazo_limite)} • {h.ator}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             );
           })}
@@ -847,19 +903,100 @@ export default function SolicitacoesPrazoManager({
     </div>
   );
 
+  const historyModalSol = historyModalId
+    ? baseSolicitacoes.find((s) => s.id === historyModalId)
+    : undefined;
+  const historyModalStudent = historyModalSol
+    ? studentsList.find((item) => item.id === historyModalSol.alunoId)
+    : undefined;
+
+  const historyModal = historyModalSol ? (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+      onClick={() => setHistoryModalId(null)}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="history-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xl w-full max-w-md overflow-hidden"
+      >
+        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3
+              id="history-modal-title"
+              className="text-sm font-bold text-slate-900 dark:text-white truncate"
+            >
+              Histórico da Solicitação
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+              {formatSolicitacaoTitulo(historyModalSol.titulo)}
+              {historyModalStudent ? ` • ${historyModalStudent.nome}` : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setHistoryModalId(null)}
+            aria-label="Fechar histórico"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 max-h-80 overflow-y-auto space-y-3">
+          {historyModalSol.historicoPrazos.length === 0 ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-4">
+              Nenhum registro de histórico disponível.
+            </p>
+          ) : (
+            historyModalSol.historicoPrazos.map((h, idx) => (
+              <div
+                key={idx}
+                className="p-3 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-1 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {formatPrazoHistoricoEvento(h.evento)}
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                    {formatDeadlineBr(h.prazo_limite)}
+                  </span>
+                </div>
+                {h.detalhe && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {h.detalhe}
+                  </p>
+                )}
+                <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                  Por {h.ator}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   if (isEmbedded) {
     return (
       <div className="space-y-6">
         {formSection}
         {trackingSection}
+        {historyModal}
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {formSection}
-      {trackingSection}
-    </div>
+    <>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {formSection}
+        {trackingSection}
+      </div>
+      {historyModal}
+    </>
   );
 }

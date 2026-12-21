@@ -161,19 +161,19 @@ export default function HomePage() {
           >
             <a
               href="#como-funciona"
-              className="text-sm font-medium text-slate-600 hover:text-[#085078] dark:text-slate-300 dark:hover:text-cyan-400 transition-colors"
+              className="text-sm font-medium text-slate-600 hover:text-[#085078] dark:text-slate-300 dark:hover:text-cyan-500 transition-colors"
             >
               Como Funciona
             </a>
             <a
               href="#fluxo"
-              className="text-sm font-medium text-slate-600 hover:text-[#085078] dark:text-slate-300 dark:hover:text-cyan-400 transition-colors"
+              className="text-sm font-medium text-slate-600 hover:text-[#085078] dark:text-slate-300 dark:hover:text-cyan-500 transition-colors"
             >
               Aprovação
             </a>
             <a
               href="#perfis"
-              className="text-sm font-medium text-slate-600 hover:text-[#085078] dark:text-slate-300 dark:hover:text-cyan-400 transition-colors"
+              className="text-sm font-medium text-slate-600 hover:text-[#085078] dark:text-slate-300 dark:hover:text-cyan-500 transition-colors"
             >
               Perfis
             </a>
@@ -195,7 +195,7 @@ export default function HomePage() {
 
             <Link
               href="/login"
-              className="bg-[#085078] hover:bg-[#063f60] text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-sm transition-colors"
+              className="bg-[var(--landing-blue)] hover:bg-[var(--landing-blue-hover)] text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-sm transition-colors"
             >
               Entrar na Plataforma
             </Link>
@@ -203,16 +203,12 @@ export default function HomePage() {
         </div>
       </header>
 
-      <section className="relative py-16 lg:py-24 overflow-hidden bg-slate-50/80 dark:bg-slate-950 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:20px_20px]">
-        <div className="max-w-[1140px] mx-auto px-6 grid lg:grid-cols-2 gap-12 lg:gap-14 items-center">
+      <section className="landing-section overflow-hidden bg-slate-50/80 dark:bg-slate-950">
+        <div className="w-full max-w-[1140px] mx-auto px-6 grid lg:grid-cols-2 gap-12 lg:gap-14 items-center">
           <div className="text-center lg:text-left relative z-10">
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-400 text-xs font-semibold mb-4">
-              Plataforma de Conformidade Documental • CLT &amp; TCE
-            </span>
-
             <h1 className="text-4xl sm:text-5xl lg:text-[52px] font-extrabold tracking-tight leading-[1.12] text-slate-900 dark:text-white mb-5">
               Estágios e aprendizagem sob{' '}
-              <span className="text-[#085078] dark:text-cyan-400">
+              <span className="text-[#085078] dark:text-cyan-500">
                 controle total.
               </span>
             </h1>
@@ -225,7 +221,7 @@ export default function HomePage() {
             <div className="flex flex-wrap justify-center lg:justify-start gap-3">
               <Link
                 href="/login"
-                className="bg-[#085078] hover:bg-[#063f60] text-white px-6 py-3 rounded-lg font-semibold shadow-md transition-colors inline-flex items-center gap-2"
+                className="bg-[var(--landing-blue)] hover:bg-[var(--landing-blue-hover)] text-white px-6 py-3 rounded-lg font-semibold shadow-md transition-colors inline-flex items-center gap-2"
               >
                 <span>Acessar o Sistema →</span>
               </Link>
@@ -241,7 +237,7 @@ export default function HomePage() {
           <div className="relative z-10">
             <div
               aria-hidden="true"
-              className="absolute -inset-6 bg-[#085078]/15 dark:bg-[#085078]/25 blur-3xl rounded-full pointer-events-none"
+              className="absolute -inset-6 bg-[var(--landing-blue-glow)] blur-3xl rounded-full pointer-events-none"
             />
 
             <div
@@ -256,7 +252,7 @@ export default function HomePage() {
                     </span>
                     <span className="text-xs font-extrabold tracking-tight text-slate-900 dark:text-white">
                       Doc
-                      <span className="font-light text-[#085078] dark:text-cyan-400">
+                      <span className="font-light text-[#085078] dark:text-cyan-500">
                         Flow
                       </span>
                     </span>
@@ -265,7 +261,7 @@ export default function HomePage() {
                     <span
                       className={`px-2 py-1 rounded transition-colors duration-200 ${
                         activeScreen === 'coordinator'
-                          ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-400/15 dark:text-cyan-300 font-semibold'
+                          ? 'bg-[var(--landing-blue-accent-soft)] text-[var(--landing-blue-accent)] font-semibold'
                           : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
@@ -274,7 +270,7 @@ export default function HomePage() {
                     <span
                       className={`px-2 py-1 rounded transition-colors duration-200 ${
                         activeScreen === 'student'
-                          ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-400/15 dark:text-cyan-300 font-semibold'
+                          ? 'bg-[var(--landing-blue-accent-soft)] text-[var(--landing-blue-accent)] font-semibold'
                           : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
@@ -283,7 +279,7 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-[#085078] dark:text-cyan-300 shrink-0">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-[#085078] dark:text-cyan-500 shrink-0">
                   {activeScreen === 'coordinator'
                     ? 'Visão do Coordenador'
                     : 'Visão do Estudante'}
@@ -334,23 +330,23 @@ export default function HomePage() {
                         ref={uploadZoneRef}
                         className={`rounded-lg border-2 border-dashed p-3 transition-all duration-200 ${
                           animPhase === 'act1_clickUpload'
-                            ? 'scale-95 border-[#085078] bg-[#085078]/5 dark:border-cyan-400 dark:bg-cyan-400/10'
+                            ? 'scale-95 border-[var(--landing-blue-accent)] bg-[var(--landing-blue-accent-soft)]'
                             : hasFile
-                              ? 'border-[#085078]/40 bg-slate-50 dark:border-cyan-400/40 dark:bg-slate-950/60'
+                              ? 'border-[var(--landing-blue-accent-border)] bg-slate-50 dark:bg-slate-950/60'
                               : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/50'
                         }`}
                       >
                         {hasFile ? (
                           <div className="space-y-2">
                             <div className="flex items-center gap-2 min-w-0">
-                              <FileText className="w-4 h-4 text-[#085078] dark:text-cyan-400 shrink-0" />
+                              <FileText className="w-4 h-4 text-[#085078] dark:text-cyan-500 shrink-0" />
                               <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
                                 Comprovante_Matricula.pdf (420 KB)
                               </span>
                             </div>
                             <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                               <div
-                                className={`h-full bg-[#085078] dark:bg-cyan-400 rounded-full transition-all duration-700 ${
+                                className={`h-full bg-[var(--landing-blue-accent)] rounded-full transition-all duration-700 ${
                                   animPhase === 'act1_uploading' ||
                                   animPhase === 'act1_moveToSend' ||
                                   animPhase === 'act1_clickSend' ||
@@ -363,7 +359,7 @@ export default function HomePage() {
                           </div>
                         ) : (
                           <div className="flex items-center justify-center gap-2 py-1 text-slate-500 dark:text-slate-400">
-                            <UploadCloud className="w-4 h-4 text-[#085078] dark:text-cyan-400 shrink-0" />
+                            <UploadCloud className="w-4 h-4 text-[#085078] dark:text-cyan-500 shrink-0" />
                             <span className="text-xs font-medium">
                               Clique para anexar PDF ou imagem
                             </span>
@@ -456,7 +452,7 @@ export default function HomePage() {
                             className={`font-mono font-bold transition-colors duration-500 ${
                               isAct2Approved
                                 ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-[#085078] dark:text-cyan-400'
+                                : 'text-[#085078] dark:text-cyan-500'
                             }`}
                           >
                             {isAct2Approved ? '100% Regularizado' : '80%'}
@@ -467,7 +463,7 @@ export default function HomePage() {
                             className={`h-full rounded-full transition-all duration-700 ${
                               isAct2Approved
                                 ? 'w-full bg-emerald-500'
-                                : 'w-4/5 bg-[#085078] dark:bg-cyan-400'
+                                : 'w-4/5 bg-[var(--landing-blue-accent)]'
                             }`}
                           />
                         </div>
@@ -500,7 +496,7 @@ export default function HomePage() {
                 className="absolute z-30 pointer-events-none -ml-1 -mt-0.5 transition-all duration-700 ease-out opacity-100"
               >
                 {isCursorClicking && (
-                  <span className="absolute -top-2 -left-2 w-6 h-6 rounded-full border-2 border-[#085078] dark:border-cyan-400 animate-ping opacity-80" />
+                  <span className="absolute -top-2 -left-2 w-6 h-6 rounded-full border-2 border-[var(--landing-blue-accent)] animate-ping opacity-80" />
                 )}
                 <svg
                   width="24"
@@ -528,9 +524,9 @@ export default function HomePage() {
 
       <section
         id="fluxo"
-        className="scroll-mt-20 py-20 bg-white dark:bg-slate-900/50 border-y border-slate-200 dark:border-slate-800"
+        className="landing-section scroll-mt-20 bg-white dark:bg-slate-900/50"
       >
-        <div className="max-w-[1140px] mx-auto px-6 grid lg:grid-cols-2 gap-14 items-center">
+        <div className="w-full max-w-[1140px] mx-auto px-6 grid lg:grid-cols-2 gap-14 items-center">
           <div>
             <h2 className="text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white mb-5 leading-tight">
               Fluxo de aprovação integrado.
@@ -542,15 +538,15 @@ export default function HomePage() {
 
             <ul className="space-y-4">
               <li className="flex items-center gap-3 text-slate-700 dark:text-slate-300 text-sm sm:text-base">
-                <Check className="w-5 h-5 text-[#085078] dark:text-cyan-400 shrink-0" />
+                <Check className="w-5 h-5 text-[#085078] dark:text-cyan-500 shrink-0" />
                 <span>Envio de PDF ou imagem direto pelo estudante.</span>
               </li>
               <li className="flex items-center gap-3 text-slate-700 dark:text-slate-300 text-sm sm:text-base">
-                <Check className="w-5 h-5 text-[#085078] dark:text-cyan-400 shrink-0" />
+                <Check className="w-5 h-5 text-[#085078] dark:text-cyan-500 shrink-0" />
                 <span>Inspeção no painel sem precisar baixar o arquivo.</span>
               </li>
               <li className="flex items-center gap-3 text-slate-700 dark:text-slate-300 text-sm sm:text-base">
-                <Check className="w-5 h-5 text-[#085078] dark:text-cyan-400 shrink-0" />
+                <Check className="w-5 h-5 text-[#085078] dark:text-cyan-500 shrink-0" />
                 <span>Aprovação em um clique ou recusa com justificativa.</span>
               </li>
             </ul>
@@ -583,7 +579,7 @@ export default function HomePage() {
                 width="120"
                 height="36"
                 rx="8"
-                fill="#085078"
+                fill="var(--landing-blue)"
               />
               <text
                 x="667"
@@ -788,8 +784,11 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="perfis" className="scroll-mt-20 py-20">
-        <div className="max-w-[1140px] mx-auto px-6">
+      <section
+        id="perfis"
+        className="landing-section scroll-mt-20"
+      >
+        <div className="w-full max-w-[1140px] mx-auto px-6">
           <div className="text-center max-w-[680px] mx-auto mb-14">
             <h2 className="text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white mb-4 tracking-tight">
               Para cada perfil do processo
@@ -800,8 +799,8 @@ export default function HomePage() {
           </div>
 
           <div className="grid md:grid-cols-3 gap-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-t-4 border-t-[#085078] dark:border-t-cyan-400 rounded-lg p-6 shadow-sm">
-              <h3 className="text-lg font-bold text-[#085078] dark:text-cyan-400 mb-3">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-t-4 border-t-[var(--landing-blue-accent)] rounded-lg p-6 shadow-sm">
+              <h3 className="text-lg font-bold text-[#085078] dark:text-cyan-500 mb-3">
                 Para Estudantes
               </h3>
               <p className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed">
@@ -810,8 +809,8 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-t-4 border-t-[#085078] dark:border-t-cyan-400 rounded-lg p-6 shadow-sm">
-              <h3 className="text-lg font-bold text-[#085078] dark:text-cyan-400 mb-3">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-t-4 border-t-[var(--landing-blue-accent)] rounded-lg p-6 shadow-sm">
+              <h3 className="text-lg font-bold text-[#085078] dark:text-cyan-500 mb-3">
                 Para Instituições de Ensino
               </h3>
               <p className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed">
@@ -820,8 +819,8 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-t-4 border-t-[#085078] dark:border-t-cyan-400 rounded-lg p-6 shadow-sm">
-              <h3 className="text-lg font-bold text-[#085078] dark:text-cyan-400 mb-3">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-t-4 border-t-[var(--landing-blue-accent)] rounded-lg p-6 shadow-sm">
+              <h3 className="text-lg font-bold text-[#085078] dark:text-cyan-500 mb-3">
                 Para Empresas Concedentes
               </h3>
               <p className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed">
@@ -835,9 +834,9 @@ export default function HomePage() {
 
       <section
         id="como-funciona"
-        className="scroll-mt-20 py-20 bg-white dark:bg-slate-900/50 border-y border-slate-200 dark:border-slate-800"
+        className="landing-section scroll-mt-20 bg-white dark:bg-slate-900/50"
       >
-        <div className="max-w-[1140px] mx-auto px-6">
+        <div className="w-full max-w-[1140px] mx-auto px-6">
           <div className="text-center max-w-[680px] mx-auto mb-14">
             <h2 className="text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white mb-4 tracking-tight">
               Como funciona na prática
@@ -849,7 +848,7 @@ export default function HomePage() {
 
           <div className="grid md:grid-cols-3 gap-6">
             <div className="bg-slate-50/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6">
-              <span className="block text-2xl font-bold text-[#085078] dark:text-cyan-400 font-mono mb-2">
+              <span className="block text-2xl font-bold text-[#085078] dark:text-cyan-500 font-mono mb-2">
                 01
               </span>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
@@ -862,7 +861,7 @@ export default function HomePage() {
             </div>
 
             <div className="bg-slate-50/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6">
-              <span className="block text-2xl font-bold text-[#085078] dark:text-cyan-400 font-mono mb-2">
+              <span className="block text-2xl font-bold text-[#085078] dark:text-cyan-500 font-mono mb-2">
                 02
               </span>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
@@ -875,7 +874,7 @@ export default function HomePage() {
             </div>
 
             <div className="bg-slate-50/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6">
-              <span className="block text-2xl font-bold text-[#085078] dark:text-cyan-400 font-mono mb-2">
+              <span className="block text-2xl font-bold text-[#085078] dark:text-cyan-500 font-mono mb-2">
                 03
               </span>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
@@ -890,8 +889,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="py-20">
-        <div className="max-w-[1140px] mx-auto px-6 text-center">
+      <div className="landing-final-band">
+        <section className="relative w-full flex-1 flex items-center py-16 sm:py-20 border-b border-slate-200 dark:border-slate-800">
+          <div className="w-full max-w-[1140px] mx-auto px-6 text-center">
           <div className="bg-[#085078] text-white rounded-lg p-10 shadow-lg">
             <h2 className="text-2xl sm:text-3xl font-bold text-white mb-4">
               Pronto para digitalizar os dossiês da sua instituição?
@@ -902,7 +902,7 @@ export default function HomePage() {
             </p>
             <Link
               href="/login"
-              className="inline-flex items-center justify-center bg-white text-[#085078] hover:bg-slate-100 font-semibold px-6 py-3 rounded-lg transition-colors shadow-sm"
+              className="inline-flex items-center justify-center bg-white text-[var(--landing-blue)] hover:bg-slate-100 font-semibold px-6 py-3 rounded-lg transition-colors shadow-sm"
             >
               Acessar DocFlow →
             </Link>
@@ -910,7 +910,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <footer className="py-12 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-400 text-sm">
+        <footer className="w-full mt-auto pt-12 pb-8 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-400 text-sm">
         <div className="max-w-[1140px] mx-auto px-6">
           <div className="grid md:grid-cols-4 gap-10 mb-8">
             <div className="md:col-span-2">
@@ -931,7 +931,7 @@ export default function HomePage() {
                 <li>
                   <a
                     href="#como-funciona"
-                    className="hover:text-[#085078] dark:hover:text-cyan-400 transition-colors"
+                    className="hover:text-[#085078] dark:hover:text-cyan-500 transition-colors"
                   >
                     Como Funciona
                   </a>
@@ -939,7 +939,7 @@ export default function HomePage() {
                 <li>
                   <a
                     href="#fluxo"
-                    className="hover:text-[#085078] dark:hover:text-cyan-400 transition-colors"
+                    className="hover:text-[#085078] dark:hover:text-cyan-500 transition-colors"
                   >
                     Aprovação
                   </a>
@@ -947,7 +947,7 @@ export default function HomePage() {
                 <li>
                   <a
                     href="#perfis"
-                    className="hover:text-[#085078] dark:hover:text-cyan-400 transition-colors"
+                    className="hover:text-[#085078] dark:hover:text-cyan-500 transition-colors"
                   >
                     Perfis
                   </a>
@@ -963,7 +963,7 @@ export default function HomePage() {
                 <li>
                   <Link
                     href="/login"
-                    className="hover:text-[#085078] dark:hover:text-cyan-400 transition-colors"
+                    className="hover:text-[#085078] dark:hover:text-cyan-500 transition-colors"
                   >
                     Entrar na Plataforma
                   </Link>
@@ -971,7 +971,7 @@ export default function HomePage() {
                 <li>
                   <Link
                     href="/esqueceu-senha"
-                    className="hover:text-[#085078] dark:hover:text-cyan-400 transition-colors"
+                    className="hover:text-[#085078] dark:hover:text-cyan-500 transition-colors"
                   >
                     Recuperar Senha
                   </Link>
@@ -979,15 +979,18 @@ export default function HomePage() {
               </ul>
             </div>
           </div>
+        </div>
 
-          <div className="pt-6 border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-500">
+        <div className="w-full pt-6">
+          <div className="max-w-[1140px] mx-auto px-6 text-center text-xs text-slate-500 dark:text-slate-500">
             <p>
               &copy; 2026 DocFlow — Todos os direitos reservados. Gestão
               Documental Corporativa.
             </p>
           </div>
         </div>
-      </footer>
+        </footer>
+      </div>
     </div>
   );
 }

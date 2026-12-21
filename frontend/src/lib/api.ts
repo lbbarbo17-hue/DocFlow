@@ -451,7 +451,7 @@ export const alunosApi = {
       tipo_vinculo?: 'APRENDIZ' | 'ESTAGIARIO';
       status?: string;
       instituicao_id?: string;
-      empresa_id?: string;
+      empresa_id?: string | null;
       turma_id?: string;
       dados_aprendiz?: DadosAprendizApi;
       dados_estagiario?: DadosEstagiarioApi;
@@ -521,7 +521,7 @@ export const contratosApi = {
       valor_bolsa?: number;
       numero_contrato?: string;
       etapa?: 'CONTRATACAO' | 'VIGENTE' | 'RENOVACAO' | 'ENCERRADO' | 'RESCINDIDO';
-      empresa_id?: string;
+      empresa_id?: string | null;
       instituicao_id?: string;
       observacoes_contratacao?: string;
     }

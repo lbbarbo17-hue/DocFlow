@@ -136,6 +136,87 @@ export function canStudentUploadDocument(
   };
 }
 
+const TITULO_ACCENT_FIXES: Array<[RegExp, string]> = [
+  [/\bFrequencia\b/g, 'Frequência'],
+  [/\bfrequencia\b/g, 'frequência'],
+  [/\bFREQUENCIA\b/g, 'FREQUÊNCIA'],
+  [/\bApolice\b/g, 'Apólice'],
+  [/\bapolice\b/g, 'apólice'],
+  [/\bAPOLICE\b/g, 'APÓLICE'],
+  [/\bEstagio\b/g, 'Estágio'],
+  [/\bestagio\b/g, 'estágio'],
+  [/\bESTAGIO\b/g, 'ESTÁGIO'],
+  [/\bEstagiario\b/g, 'Estagiário'],
+  [/\bestagiario\b/g, 'estagiário'],
+  [/\bESTAGIARIO\b/g, 'ESTAGIÁRIO'],
+  [/\bDeclaracao\b/g, 'Declaração'],
+  [/\bdeclaracao\b/g, 'declaração'],
+  [/\bMatricula\b/g, 'Matrícula'],
+  [/\bmatricula\b/g, 'matrícula'],
+  [/\bResidencia\b/g, 'Residência'],
+  [/\bresidencia\b/g, 'residência'],
+];
+
+/**
+ * Corrige acentuação de termos documentais comuns nos títulos exibidos sem alterar dados persistidos.
+ */
+export function formatSolicitacaoTitulo(titulo: string): string {
+  return TITULO_ACCENT_FIXES.reduce(
+    (acc, [pattern, replacement]) => acc.replace(pattern, replacement),
+    titulo
+  );
+}
+
+const HISTORICO_EVENTO_LABELS: Record<string, string> = {
+  SOLICITACAO_CRIADA: 'Solicitação aberta',
+  PRAZO_ATUALIZADO: 'Prazo atualizado',
+  SOLICITACAO_CANCELADA: 'Solicitação cancelada',
+  DOCUMENTO_ENVIADO: 'Documento enviado',
+  SOLICITACAO_CONCLUIDA: 'Solicitação concluída',
+  DOCUMENTO_RECUSADO_REENVIO: 'Recusado para reenvio',
+};
+
+/**
+ * Converte códigos de eventos do histórico de prazos em rótulos legíveis.
+ */
+export function formatPrazoHistoricoEvento(evento: string): string {
+  if (HISTORICO_EVENTO_LABELS[evento]) {
+    return HISTORICO_EVENTO_LABELS[evento];
+  }
+  const cleaned = evento.replace(/_/g, ' ').toLowerCase().trim();
+  return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : 'Atualização';
+}
+
+function stripAccentsLower(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Verifica se o título da solicitação já menciona o tipo do documento para evitar repetição visual.
+ */
+export function isDocLabelRedundantInTitle(titulo: string, docLabel: string): boolean {
+  const normTitle = stripAccentsLower(titulo);
+  const coreDoc = stripAccentsLower(docLabel.replace(/\([^)]*\)/g, ''));
+  if (!normTitle || !coreDoc) return false;
+  if (normTitle.includes(coreDoc)) return true;
+
+  const acronyms = Array.from(docLabel.matchAll(/\(([^)]+)\)/g)).map((m) =>
+    stripAccentsLower(m[1])
+  );
+  if (acronyms.some((acr) => acr.length >= 2 && new RegExp(`\\b${acr}\\b`).test(normTitle))) {
+    return true;
+  }
+
+  const keywords = coreDoc
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !['com', 'para', 'dos', 'das'].includes(w));
+  return keywords.some((kw) => normTitle.includes(kw));
+}
+
 export function getSolicitacaoDocLabel(
   tipoDocumento: string,
   tipoVinculo: TipoVinculo = 'APRENDIZ'

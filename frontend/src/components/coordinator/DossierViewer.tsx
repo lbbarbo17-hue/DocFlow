@@ -11,7 +11,7 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react';
-import { Student, DocumentItem, NivelRisco, StatusDocumento } from '@/lib/types';
+import { Student, DocumentItem, StatusDocumento } from '@/lib/types';
 import { useApp } from '@/context/AppContext';
 import { formatBytes, formatDeadlineBr } from '@/lib/utils';
 import { documentosApi } from '@/lib/api';
@@ -27,27 +27,6 @@ interface DossierViewerProps {
   initialDocId?: string;
   onEdit?: () => void;
   onDelete?: () => void;
-}
-
-function getStudentStatusBadge(risk: NivelRisco) {
-  switch (risk) {
-    case 'CRITICO':
-      return {
-        label: 'Crítico',
-        className: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20',
-      };
-    case 'MEDIO':
-      return {
-        label: 'Atenção',
-        className: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20',
-      };
-    case 'BAIXO':
-    default:
-      return {
-        label: 'Em Dia',
-        className: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
-      };
-  }
 }
 
 function getDocStatusBadge(status: StatusDocumento) {
@@ -205,7 +184,6 @@ export default function DossierViewer({
     });
   };
 
-  const studentBadge = getStudentStatusBadge(student.nivelRisco);
   const docBadge = selectedDoc ? getDocStatusBadge(selectedDoc.status) : null;
 
   const isCtpsOrContract = selectedDoc
@@ -265,14 +243,14 @@ export default function DossierViewer({
   return (
     <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
       {/* 1. Cabeçalho do Aprendiz (dentro do card principal) */}
-      <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white truncate">
+      <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white leading-snug">
               {student.nome}
             </h2>
             <span
-              className={`text-xs px-2.5 py-0.5 rounded-md font-medium ${
+              className={`shrink-0 text-xs px-2.5 py-0.5 rounded-md font-medium ${
                 isAprendiz
                   ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-400 border border-[#085078]/20 dark:border-cyan-500/20'
                   : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20'
@@ -280,14 +258,26 @@ export default function DossierViewer({
             >
               {isAprendiz ? 'Aprendiz' : 'Estagiário'}
             </span>
-            <span className={`text-xs px-2.5 py-0.5 rounded-md font-medium ${studentBadge.className}`}>
-              {studentBadge.label}
-            </span>
           </div>
           {subtitleParts.length > 0 && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
-              {subtitleParts.join(' • ')}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+              {subtitleParts.map((part, idx) => (
+                <React.Fragment key={`${part}-${idx}`}>
+                  {idx > 0 && (
+                    <span className="text-slate-300 dark:text-slate-600 select-none">•</span>
+                  )}
+                  <span
+                    className={
+                      part === vinculoHeaderRef
+                        ? 'font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap'
+                        : undefined
+                    }
+                  >
+                    {part}
+                  </span>
+                </React.Fragment>
+              ))}
+            </div>
           )}
         </div>
 
@@ -361,8 +351,8 @@ export default function DossierViewer({
       ) : (
         <>
           {/* Filtro de Fase: Contratação vs Durante o Contrato */}
-          <div className="px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-1.5">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
               {(
                 [
                   { id: 'ALL', label: 'Todos os Documentos' },
@@ -374,10 +364,10 @@ export default function DossierViewer({
                   key={f.id}
                   type="button"
                   onClick={() => setPhaseFilter(f.id)}
-                  className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer border ${
                     phaseFilter === f.id
-                      ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/15 dark:text-cyan-300 border border-[#085078]/20'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                      ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/15 dark:text-cyan-300 border-[#085078]/20 dark:border-cyan-500/30'
+                      : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100/70 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800/50'
                   }`}
                 >
                   {f.label}
@@ -385,17 +375,17 @@ export default function DossierViewer({
               ))}
             </div>
             {student.contratoAtivo?.etapa && (
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Etapa do Contrato:{' '}
-                <strong className="text-slate-800 dark:text-slate-200">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+                <span>Etapa do Contrato:</span>
+                <strong className="font-mono text-slate-800 dark:text-slate-200">
                   {student.contratoAtivo.etapa}
                 </strong>
-              </span>
+              </div>
             )}
           </div>
 
-          {/* 2. Navegação dos Documentos em Abas Horizontais */}
-          <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex items-center gap-2 overflow-x-auto scrollbar-none">
+          {/* 2. Navegação dos Documentos em Pílulas com Respiro */}
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex flex-wrap items-center gap-2.5 sm:gap-3">
             {student.documentos
               .filter((doc) => {
                 if (phaseFilter === 'ALL') return true;
@@ -425,7 +415,7 @@ export default function DossierViewer({
               type="button"
               onClick={() => setSelectedDoc(doc)}
               title={doc.nomeExibicao}
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer border ${
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer border ${
                 isSelected
                   ? 'bg-[#085078] text-white border-[#085078] shadow-xs'
                   : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'

@@ -362,7 +362,7 @@ interface AppContextType {
       matricula?: string;
       tipoVinculo?: TipoVinculo;
       empresa?: string;
-      empresaId?: string;
+      empresaId?: string | null;
       instituicao?: string;
       instituicaoId?: string;
       dataAdmissao?: string;
@@ -1975,7 +1975,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       matricula?: string;
       tipoVinculo?: TipoVinculo;
       empresa?: string;
-      empresaId?: string;
+      empresaId?: string | null;
       instituicao?: string;
       instituicaoId?: string;
       dataAdmissao?: string;
@@ -1998,7 +1998,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         matricula?: string;
         tipo_vinculo?: TipoVinculo;
         instituicao_id?: string;
-        empresa_id?: string;
+        empresa_id?: string | null;
         turma_id?: string;
         dados_aprendiz?: Record<string, string | undefined>;
         dados_estagiario?: Record<string, string | undefined>;
@@ -2029,7 +2029,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           semestre_atual: data.dadosEstagiario.semestreAtual,
         };
       }
-      await alunosApi.update(studentId, apiPayload).catch(() => {});
+      await alunosApi.update(studentId, apiPayload);
     }
 
     const currentStudentObj = rawStudentsList.find((s) => s.id === studentId);
@@ -2048,6 +2048,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             data_inicio: data.contrato.dataInicio,
             data_fim: data.contrato.dataFim,
             valor_bolsa: isNaN(valorNum as number) ? undefined : valorNum,
+            ...(data.empresaId !== undefined ? { empresa_id: data.empresaId } : {}),
           });
         } catch {}
       } else if (isUuid) {
@@ -2077,14 +2078,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setRawStudentsList((prev) => {
       const updated = prev.map((s) => {
         if (s.id !== studentId) return s;
+        const nextEmpresaId =
+          data.empresaId !== undefined ? (data.empresaId ?? undefined) : s.empresaId;
+        const nextEmpresaNome =
+          data.empresa !== undefined ? data.empresa : s.empresa;
+
         return {
           ...s,
           nome: data.nome ?? s.nome,
           email: data.email ?? s.email,
           matricula: data.matricula ?? s.matricula,
           tipoVinculo: data.tipoVinculo ?? s.tipoVinculo,
-          empresa: data.empresa ?? s.empresa,
-          empresaId: data.empresaId ?? s.empresaId,
+          empresa: nextEmpresaNome,
+          empresaId: nextEmpresaId,
           instituicao: data.instituicao ?? s.instituicao,
           instituicaoId: data.instituicaoId ?? s.instituicaoId,
           dataAdmissao: data.dataAdmissao ?? s.dataAdmissao,
@@ -2092,23 +2098,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           curso: data.curso ?? s.curso,
           dadosAprendiz: data.dadosAprendiz ?? s.dadosAprendiz,
           dadosEstagiario: data.dadosEstagiario ?? s.dadosEstagiario,
-          contratoAtivo: s.contratoAtivo ? {
-            ...s.contratoAtivo,
-            dataInicio: data.contrato?.dataInicio ?? s.contratoAtivo.dataInicio,
-            dataFim: data.contrato?.dataFim ?? s.contratoAtivo.dataFim,
-            valorBolsa: data.contrato?.valorBolsa !== undefined
-              ? (typeof data.contrato.valorBolsa === 'number'
-                  ? data.contrato.valorBolsa
-                  : parseFloat(String(data.contrato.valorBolsa).replace(',', '.')) || data.contrato.valorBolsa)
-              : s.contratoAtivo.valorBolsa,
-          } : (data.contrato ? {
-            id: `contrato-${Date.now()}`,
-            numeroContrato: `CTR-${Date.now()}`,
-            dataInicio: data.contrato.dataInicio || '',
-            dataFim: data.contrato.dataFim || '',
-            valorBolsa: data.contrato.valorBolsa || 0,
-            ativo: true,
-          } : undefined),
+          documentos:
+            data.empresa !== undefined
+              ? s.documentos.map((d) =>
+                  d.tipo === 'CONTRATO_TCE'
+                    ? {
+                        ...d,
+                        conteudoSensivelSimulado: {
+                          ...d.conteudoSensivelSimulado,
+                          empresaConcedente: nextEmpresaNome,
+                        },
+                      }
+                    : d
+                )
+              : s.documentos,
+          contratoAtivo: s.contratoAtivo
+            ? {
+                ...s.contratoAtivo,
+                empresaId:
+                  data.empresaId !== undefined
+                    ? (data.empresaId ?? undefined)
+                    : s.contratoAtivo.empresaId,
+                dataInicio: data.contrato?.dataInicio ?? s.contratoAtivo.dataInicio,
+                dataFim: data.contrato?.dataFim ?? s.contratoAtivo.dataFim,
+                valorBolsa:
+                  data.contrato?.valorBolsa !== undefined
+                    ? typeof data.contrato.valorBolsa === 'number'
+                      ? data.contrato.valorBolsa
+                      : parseFloat(String(data.contrato.valorBolsa).replace(',', '.')) ||
+                        data.contrato.valorBolsa
+                    : s.contratoAtivo.valorBolsa,
+              }
+            : data.contrato
+            ? {
+                id: `contrato-${Date.now()}`,
+                numeroContrato: `CTR-${Date.now()}`,
+                empresaId: nextEmpresaId,
+                dataInicio: data.contrato.dataInicio || '',
+                dataFim: data.contrato.dataFim || '',
+                valorBolsa: data.contrato.valorBolsa || 0,
+                ativo: true,
+              }
+            : undefined,
         };
       });
       try {

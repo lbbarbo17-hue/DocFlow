@@ -236,7 +236,7 @@ export default function EnterpriseSelect({
       </button>
 
       {isOpen && (
-        <div className="absolute z-40 left-0 right-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-xl overflow-hidden">
+        <div className="absolute z-50 left-0 right-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-xl overflow-hidden">
           {searchable && (
             <div className="p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
               <div className="relative">
@@ -273,7 +273,7 @@ export default function EnterpriseSelect({
           <ul
             id={listboxId}
             role="listbox"
-            className="max-h-60 overflow-y-auto p-1.5 space-y-1"
+            className="max-h-56 overflow-y-auto p-1.5 space-y-1"
           >
             {filteredOptions.length === 0 ? (
               <li className="px-3 py-3 text-center text-xs text-slate-500 dark:text-slate-400">

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { ApiError, contratosApi, ContratoResponse } from '@/lib/api';
 import { EtapaContrato } from '@/lib/types';
@@ -14,6 +15,8 @@ import {
   Building2,
   GraduationCap,
 } from 'lucide-react';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
+import EmpresaCombobox from '@/components/coordinator/EmpresaCombobox';
 
 function formatDate(dateStr: string): string {
   if (!dateStr) return dateStr;
@@ -46,8 +49,17 @@ const ETAPAS: Array<{ value: EtapaContrato; label: string }> = [
 const isUuid = (val?: string | null) =>
   Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
 
-export default function ContratosPage() {
-  const { allStudentsList, instituicoes, empresas, setToastMessage } = useApp();
+function ContratosContent() {
+  const searchParams = useSearchParams();
+  const studentParam = searchParams.get('student') || '';
+
+  const {
+    allStudentsList,
+    instituicoes,
+    empresas,
+    syncStudentContrato,
+    setToastMessage,
+  } = useApp();
   const [contratos, setContratos] = useState<ContratoResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -55,7 +67,7 @@ export default function ContratosPage() {
   const [contratoNumero, setContratoNumero] = useState<string>('');
   const [etapa, setEtapa] = useState<EtapaContrato>('CONTRATACAO');
   const [instituicaoId, setInstituicaoId] = useState<string>('');
-  const [empresaId, setEmpresaId] = useState<string>('');
+  const [empresaId, setEmpresaId] = useState<string | null>(null);
   const [observacoesContratacao, setObservacoesContratacao] = useState<string>('');
   const [contratoInicio, setContratoInicio] = useState<string>(
     new Date().toISOString().split('T')[0]
@@ -65,6 +77,33 @@ export default function ContratosPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectedStudent = allStudentsList.find((s) => s.id === contratoAlunoId);
+
+  const studentOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      allStudentsList.map((s) => ({
+        value: s.id,
+        label: `${s.nome} (${s.matricula})`,
+        badge: s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário',
+        badgeTone: s.tipoVinculo === 'APRENDIZ' ? 'aprendiz' : 'estagiario',
+      })),
+    [allStudentsList]
+  );
+
+  const instituicaoOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: '', label: 'Sem instituição vinculada' },
+      ...instituicoes.map((inst) => ({
+        value: inst.id,
+        label: inst.razaoSocial,
+      })),
+    ],
+    [instituicoes]
+  );
+
+  const etapaOptions = useMemo<EnterpriseSelectOption[]>(
+    () => ETAPAS.map((item) => ({ value: item.value, label: item.label })),
+    []
+  );
 
   const loadContratos = async () => {
     setIsLoading(true);
@@ -81,12 +120,25 @@ export default function ContratosPage() {
     loadContratos();
   }, []);
 
+  useEffect(() => {
+    if (!studentParam) return;
+    const matched = allStudentsList.find((s) => s.id === studentParam);
+    if (matched) {
+      setContratoAlunoId(matched.id);
+      setInstituicaoId(matched.instituicaoId || '');
+      setEmpresaId(matched.empresaId || null);
+      if (matched.dataAdmissao) {
+        setContratoInicio(matched.dataAdmissao);
+      }
+    }
+  }, [studentParam, allStudentsList]);
+
   const handleSelectAluno = (id: string) => {
     setContratoAlunoId(id);
     const st = allStudentsList.find((s) => s.id === id);
     if (st) {
       setInstituicaoId(st.instituicaoId || '');
-      setEmpresaId(st.empresaId || '');
+      setEmpresaId(st.empresaId || null);
     }
   };
 
@@ -95,7 +147,15 @@ export default function ContratosPage() {
     if (!contratoAlunoId || !contratoNumero.trim() || !contratoInicio || !contratoFim) {
       setToastMessage({
         title: 'Campos obrigatórios',
-        desc: 'Selecione o estudante e preencha todos os campos.',
+        desc: 'Selecione o estudante e preencha número do contrato e vigência.',
+        type: 'error',
+      });
+      return;
+    }
+    if (contratoInicio > contratoFim) {
+      setToastMessage({
+        title: 'Vigência inválida',
+        desc: 'A data de início não pode ser posterior à data de término.',
         type: 'error',
       });
       return;
@@ -109,20 +169,23 @@ export default function ContratosPage() {
         tipo_vinculo: selectedStudent?.tipoVinculo,
         etapa,
         instituicao_id: isUuid(instituicaoId) ? instituicaoId : undefined,
-        empresa_id: isUuid(empresaId) ? empresaId : undefined,
+        empresa_id: isUuid(empresaId) ? (empresaId as string) : undefined,
         observacoes_contratacao: observacoesContratacao.trim() || undefined,
         data_inicio: contratoInicio,
         data_fim: contratoFim,
         valor_bolsa: isNaN(bolsaNum) ? undefined : bolsaNum,
       });
       setContratos((prev) => [novo, ...prev]);
+      syncStudentContrato(novo);
       setToastMessage({
         title: 'Contrato registrado',
-        desc: `${contratoNumero.trim()} (${etapa})`,
+        desc: `${contratoNumero.trim()} (${ETAPAS.find((item) => item.value === etapa)?.label || etapa})`,
         type: 'success',
       });
       setContratoNumero('');
       setContratoAlunoId('');
+      setInstituicaoId('');
+      setEmpresaId(null);
       setObservacoesContratacao('');
       setContratoInicio(new Date().toISOString().split('T')[0]);
       setContratoFim('2026-12-15');
@@ -141,6 +204,7 @@ export default function ContratosPage() {
     try {
       const updated = await contratosApi.update(contratoId, { etapa: novaEtapa });
       setContratos((prev) => prev.map((c) => (c.id === contratoId ? updated : c)));
+      syncStudentContrato(updated);
       setToastMessage({
         title: 'Etapa atualizada',
         desc: `Contrato movido para ${ETAPAS.find((e) => e.value === novaEtapa)?.label || novaEtapa}.`,
@@ -207,32 +271,37 @@ export default function ContratosPage() {
               <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                 Estudante
               </label>
-              <select
-                required
+              <EnterpriseSelect
+                ariaLabel="Estudante"
+                options={studentOptions}
                 value={contratoAlunoId}
-                onChange={(e) => handleSelectAluno(e.target.value)}
-                className="w-full h-10 bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-slate-950 dark:text-white font-medium focus:outline-none focus:border-[#085078]"
-              >
-                <option value="">Selecione o estudante...</option>
-                {allStudentsList.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nome} — {s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'} ({s.matricula})
-                  </option>
-                ))}
-              </select>
+                onChange={handleSelectAluno}
+                searchable
+                searchPlaceholder="Buscar estudante por nome ou matrícula..."
+                emptyMessage="Nenhum estudante encontrado."
+                placeholder="Selecione o estudante..."
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
-                  Número do Contrato / TCE
+                  {selectedStudent?.tipoVinculo === 'APRENDIZ'
+                    ? 'Nº Contrato de Aprendizagem'
+                    : selectedStudent?.tipoVinculo === 'ESTAGIARIO'
+                    ? 'Número do TCE'
+                    : 'Número do Contrato / TCE'}
                 </label>
                 <input
                   type="text"
                   required
                   value={contratoNumero}
                   onChange={(e) => setContratoNumero(e.target.value)}
-                  placeholder="Ex: TCE-2026-042"
+                  placeholder={
+                    selectedStudent?.tipoVinculo === 'APRENDIZ'
+                      ? 'Ex: APREND-2026-001'
+                      : 'Ex: TCE-2026-042'
+                  }
                   className="w-full h-10 bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 font-mono text-slate-950 dark:text-white focus:outline-none focus:border-[#085078]"
                 />
               </div>
@@ -241,17 +310,12 @@ export default function ContratosPage() {
                 <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                   Etapa da Contratação
                 </label>
-                <select
+                <EnterpriseSelect
+                  ariaLabel="Etapa da Contratação"
+                  options={etapaOptions}
                   value={etapa}
-                  onChange={(e) => setEtapa(e.target.value as EtapaContrato)}
-                  className="w-full h-10 bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-slate-950 dark:text-white font-medium focus:outline-none focus:border-[#085078]"
-                >
-                  {ETAPAS.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setEtapa(val as EtapaContrato)}
+                />
               </div>
             </div>
 
@@ -260,36 +324,27 @@ export default function ContratosPage() {
                 <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                   Instituição de Ensino (independente)
                 </label>
-                <select
+                <EnterpriseSelect
+                  ariaLabel="Instituição de Ensino"
+                  options={instituicaoOptions}
                   value={instituicaoId}
-                  onChange={(e) => setInstituicaoId(e.target.value)}
-                  className="w-full h-10 bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-slate-950 dark:text-white focus:outline-none focus:border-[#085078]"
-                >
-                  <option value="">Selecionar instituição...</option>
-                  {instituicoes.map((inst) => (
-                    <option key={inst.id} value={inst.id}>
-                      {inst.razaoSocial}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setInstituicaoId}
+                  searchable
+                  searchPlaceholder="Buscar instituição..."
+                  placeholder="Selecionar instituição..."
+                />
               </div>
 
               <div>
                 <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                   Empresa Concedente (independente)
                 </label>
-                <select
+                <EmpresaCombobox
+                  empresas={empresas}
                   value={empresaId}
-                  onChange={(e) => setEmpresaId(e.target.value)}
-                  className="w-full h-10 bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-slate-950 dark:text-white focus:outline-none focus:border-[#085078]"
-                >
-                  <option value="">Selecionar empresa...</option>
-                  {empresas.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.razaoSocial}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(id) => setEmpresaId(id)}
+                  placeholder="Selecionar empresa..."
+                />
               </div>
             </div>
 
@@ -323,7 +378,11 @@ export default function ContratosPage() {
 
             <div>
               <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
-                Bolsa-Auxílio (R$)
+                {selectedStudent?.tipoVinculo === 'APRENDIZ'
+                  ? 'Salário / Bolsa (R$)'
+                  : selectedStudent?.tipoVinculo === 'ESTAGIARIO'
+                  ? 'Bolsa-Auxílio (R$)'
+                  : 'Bolsa / Remuneração (R$)'}
               </label>
               <input
                 type="text"
@@ -497,5 +556,20 @@ export default function ContratosPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ContratosPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-12 text-center flex flex-col items-center justify-center space-y-2 text-slate-700 dark:text-slate-300 font-medium">
+          <Loader2 className="w-6 h-6 animate-spin text-[#085078] dark:text-cyan-400" />
+          <span className="text-xs">Carregando contratos...</span>
+        </div>
+      }
+    >
+      <ContratosContent />
+    </Suspense>
   );
 }

@@ -15,6 +15,7 @@ import { DocumentItem } from '@/lib/types';
 import { formatDateBr, formatBytes, formatCPF } from '@/lib/utils';
 import { documentosApi } from '@/lib/api';
 import { useApp } from '@/context/AppContext';
+import { canStudentUploadDocument } from '@/domains/solicitacoes/domain/solicitacaoRules';
 
 interface DocumentViewModalProps {
   document: DocumentItem | null;
@@ -27,7 +28,7 @@ export default function DocumentViewModal({
   onClose,
   onReplace,
 }: DocumentViewModalProps) {
-  const { setToastMessage } = useApp();
+  const { student, solicitacoes, setToastMessage } = useApp();
   const [isOpeningFile, setIsOpeningFile] = React.useState(false);
 
   if (!document) return null;
@@ -35,7 +36,13 @@ export default function DocumentViewModal({
   const isApproved = document.status === 'APROVADO';
   const isInReview = document.status === 'EM_ANALISE';
   const isRejected = document.status === 'RECUSADO';
-  const canReplace = document.status !== 'EM_ANALISE';
+  const uploadPermission = canStudentUploadDocument(
+    document,
+    student.id,
+    student.tipoVinculo,
+    solicitacoes
+  );
+  const canReplace = document.status !== 'EM_ANALISE' && uploadPermission.allowed;
 
   const badgeClass = isApproved
     ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-800/50'

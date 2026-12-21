@@ -13,8 +13,14 @@ import {
 } from 'lucide-react';
 import { Student, DocumentItem, NivelRisco, StatusDocumento } from '@/lib/types';
 import { useApp } from '@/context/AppContext';
-import { formatBytes } from '@/lib/utils';
+import { formatBytes, formatDeadlineBr } from '@/lib/utils';
 import { documentosApi } from '@/lib/api';
+import { toBackendTipoDocumento } from '@/domains/documentos/domain/documentMapping';
+import {
+  getSituacaoEntregaBadge,
+  getSituacaoPrazoBadge,
+} from '@/domains/solicitacoes/domain/solicitacaoRules';
+import ObservacoesOcorrenciasPanel from '@/domains/acompanhamento/ui/ObservacoesOcorrenciasPanel';
 
 interface DossierViewerProps {
   student: Student;
@@ -113,7 +119,7 @@ export default function DossierViewer({
   onEdit,
   onDelete,
 }: DossierViewerProps) {
-  const { addAuditEntry, setToastMessage, currentRole, evaluateDocument } = useApp();
+  const { addAuditEntry, setToastMessage, currentRole, evaluateDocument, solicitacoes } = useApp();
   const [selectedDoc, setSelectedDoc] = useState<DocumentItem | undefined>(() => {
     if (initialDocId) {
       const found = student.documentos.find((d) => d.id === initialDocId);
@@ -139,6 +145,8 @@ export default function DossierViewer({
   const [isRejecting, setIsRejecting] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
   const [isOpeningFile, setIsOpeningFile] = useState(false);
+  const [dossierTab, setDossierTab] = useState<'DOCUMENTOS' | 'OBSERVACOES'>('DOCUMENTOS');
+  const [phaseFilter, setPhaseFilter] = useState<'ALL' | 'CONTRATACAO' | 'DURANTE_CONTRATO'>('ALL');
 
   useEffect(() => {
     setIsRejecting(false);
@@ -208,13 +216,51 @@ export default function DossierViewer({
       selectedDoc.nomeExibicao.toLowerCase().includes('contrato')
     : false;
 
+  const isAprendiz = student.tipoVinculo === 'APRENDIZ';
+
+  const rawContractNum = student.contratoAtivo?.numeroContrato?.trim() || '';
+  const aprendizContractRef =
+    student.dadosAprendiz?.numeroContratoAprendizagem?.trim() ||
+    (rawContractNum && !/\btce\b/i.test(rawContractNum) ? rawContractNum : '');
+  const tceRef = student.dadosEstagiario?.numeroTce?.trim() || rawContractNum;
+
+  const vinculoHeaderRef = isAprendiz
+    ? aprendizContractRef
+      ? /^(contrato|aprendiz)/i.test(aprendizContractRef)
+        ? aprendizContractRef
+        : `Contrato ${aprendizContractRef}`
+      : student.matricula
+      ? `Matrícula ${student.matricula}`
+      : 'Aprendizagem'
+    : tceRef
+    ? /\btce\b/i.test(tceRef)
+      ? tceRef
+      : `TCE ${tceRef}`
+    : student.matricula
+    ? `Matrícula ${student.matricula}`
+    : 'Estágio';
+
   const subtitleParts = [
     student.instituicao,
     student.empresa,
-    student.contratoAtivo?.numeroContrato || (student.matricula ? `Matrícula ${student.matricula}` : ''),
+    vinculoHeaderRef,
   ].filter(Boolean);
-
-  const isAprendiz = student.tipoVinculo === 'APRENDIZ';
+  const matchedSolicitacao = selectedDoc
+    ? solicitacoes.find(
+        (s) =>
+          s.alunoId === student.id &&
+          ((selectedDoc.solicitacaoId && s.id === selectedDoc.solicitacaoId) ||
+            s.documentoId === selectedDoc.id ||
+            toBackendTipoDocumento(s.tipoDocumento, student.tipoVinculo) ===
+              toBackendTipoDocumento(selectedDoc.tipo, student.tipoVinculo))
+      )
+    : undefined;
+  const matchedSituacaoBadge = matchedSolicitacao
+    ? getSituacaoPrazoBadge(matchedSolicitacao.situacaoPrazo)
+    : null;
+  const matchedEntregaBadge = matchedSolicitacao
+    ? getSituacaoEntregaBadge(matchedSolicitacao.situacaoEntrega)
+    : null;
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
@@ -281,9 +327,84 @@ export default function DossierViewer({
         </div>
       </div>
 
-      {/* 2. Navegação dos Documentos em Abas Horizontais */}
-      <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex items-center gap-2 overflow-x-auto scrollbar-none">
-        {student.documentos.map((doc) => {
+      {/* 2. Navegação principal do Dossiê */}
+      <div className="px-5 pt-3 border-b border-slate-200 dark:border-slate-800 flex items-center gap-5 overflow-x-auto">
+        {(
+          [
+            { id: 'DOCUMENTOS', label: 'Documentos (Contratação & Vigência)' },
+            { id: 'OBSERVACOES', label: 'Observações & Ocorrências' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setDossierTab(tab.id)}
+            className={`pb-2.5 text-xs font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors ${
+              dossierTab === tab.id
+                ? 'border-[#085078] text-[#085078] dark:border-cyan-400 dark:text-cyan-400'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {dossierTab === 'OBSERVACOES' ? (
+        <div className="p-5 sm:p-6">
+          <ObservacoesOcorrenciasPanel
+            studentId={student.id}
+            contratoId={student.contratoAtivo?.id}
+            canCreate={true}
+          />
+        </div>
+      ) : (
+        <>
+          {/* Filtro de Fase: Contratação vs Durante o Contrato */}
+          <div className="px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { id: 'ALL', label: 'Todos os Documentos' },
+                  { id: 'CONTRATACAO', label: 'Da Contratação' },
+                  { id: 'DURANTE_CONTRATO', label: 'Durante o Contrato' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setPhaseFilter(f.id)}
+                  className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                    phaseFilter === f.id
+                      ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/15 dark:text-cyan-300 border border-[#085078]/20'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            {student.contratoAtivo?.etapa && (
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Etapa do Contrato:{' '}
+                <strong className="text-slate-800 dark:text-slate-200">
+                  {student.contratoAtivo.etapa}
+                </strong>
+              </span>
+            )}
+          </div>
+
+          {/* 2. Navegação dos Documentos em Abas Horizontais */}
+          <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex items-center gap-2 overflow-x-auto scrollbar-none">
+            {student.documentos
+              .filter((doc) => {
+                if (phaseFilter === 'ALL') return true;
+                const docPhase =
+                  doc.faseContrato ||
+                  (doc.recorrente || !doc.obrigatorio ? 'DURANTE_CONTRATO' : 'CONTRATACAO');
+                return docPhase === phaseFilter;
+              })
+              .map((doc) => {
           const isSelected = selectedDoc?.id === doc.id;
           const dotColor =
             doc.status === 'APROVADO'
@@ -325,9 +446,21 @@ export default function DossierViewer({
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               {selectedDoc.nomeExibicao}
             </h3>
-            <span className={`text-xs font-medium px-2.5 py-0.5 rounded-md ${docBadge.className}`}>
-              {docBadge.label}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {matchedSolicitacao && matchedSituacaoBadge && (
+                <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${matchedSituacaoBadge.className}`}>
+                  {matchedSituacaoBadge.label} • Prazo {formatDeadlineBr(matchedSolicitacao.prazoLimite)}
+                </span>
+              )}
+              {matchedEntregaBadge && (
+                <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${matchedEntregaBadge.className}`}>
+                  {matchedEntregaBadge.label}
+                </span>
+              )}
+              <span className={`text-xs font-medium px-2.5 py-0.5 rounded-md ${docBadge.className}`}>
+                {docBadge.label}
+              </span>
+            </div>
           </div>
 
           {/* (2) Card compacto do arquivo anexado (apenas UM botão Visualizar Arquivo) */}
@@ -586,6 +719,8 @@ export default function DossierViewer({
         <div className="p-12 text-center text-xs text-slate-500 dark:text-slate-400">
           Nenhum documento disponível para este aprendiz.
         </div>
+      )}
+        </>
       )}
     </div>
   );

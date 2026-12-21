@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
-from app.domain.enums import TipoDocumento, StatusDocumento
+from app.domain.enums import TipoDocumento, StatusDocumento, FaseDocumentoContrato
 
 class DocumentoBase(BaseModel):
     tipo: TipoDocumento
@@ -11,6 +11,9 @@ class DocumentoBase(BaseModel):
     mime_type: str = Field(min_length=3, max_length=100)
     tamanho_bytes: int = Field(gt=0)
     data_validade: Optional[date] = None
+    contrato_id: Optional[uuid.UUID] = None
+    solicitacao_id: Optional[uuid.UUID] = None
+    fase_contrato: Optional[FaseDocumentoContrato] = FaseDocumentoContrato.CONTRATACAO
 
 class DocumentoCreate(DocumentoBase):
     aluno_id: uuid.UUID

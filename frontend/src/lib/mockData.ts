@@ -160,7 +160,7 @@ export const INITIAL_STUDENTS: Student[] = [
   {
     id: 'e0ccdeda-3b09-42f3-ad24-40e2bf9eae05',
     nome: 'Beatriz Helena de Castro Ramos',
-    cpf: '123.456.789-00',
+    cpf: '111.444.777-35',
     email: 'beatriz.ramos@aluno.etec.sp.gov.br',
     matricula: 'SP2026-0042',
     tipoVinculo: 'APRENDIZ',

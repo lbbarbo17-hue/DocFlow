@@ -377,6 +377,7 @@ interface AppContextType {
       };
     }
   ) => Promise<void>;
+  syncStudentContrato: (contrato: ContratoResponse) => void;
   removeStudent: (studentId: string) => Promise<void>;
 }
 
@@ -2051,27 +2052,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...(data.empresaId !== undefined ? { empresa_id: data.empresaId } : {}),
           });
         } catch {}
-      } else if (isUuid) {
-        try {
-          const prefixo = currentStudentObj.tipoVinculo === 'APRENDIZ' ? 'APREND' : 'TCE';
-          const novoContrato = await contratosApi.create({
-            aluno_id: studentId,
-            numero_contrato: `${prefixo}-2026-${(data.matricula || currentStudentObj.matricula).trim()}`,
-            data_inicio: data.contrato.dataInicio || data.dataAdmissao || new Date().toISOString().split('T')[0],
-            data_fim: data.contrato.dataFim || '2026-12-15',
-            valor_bolsa: isNaN(valorNum as number) ? 1650 : valorNum,
-          });
-          if (novoContrato?.id) {
-            currentStudentObj.contratoAtivo = {
-              id: novoContrato.id,
-              numeroContrato: novoContrato.numero_contrato,
-              dataInicio: novoContrato.data_inicio,
-              dataFim: novoContrato.data_fim,
-              valorBolsa: novoContrato.valor_bolsa,
-              ativo: novoContrato.ativo,
-            };
-          }
-        } catch {}
       }
     }
 
@@ -2129,17 +2109,83 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                         data.contrato.valorBolsa
                     : s.contratoAtivo.valorBolsa,
               }
-            : data.contrato
-            ? {
-                id: `contrato-${Date.now()}`,
-                numeroContrato: `CTR-${Date.now()}`,
-                empresaId: nextEmpresaId,
-                dataInicio: data.contrato.dataInicio || '',
-                dataFim: data.contrato.dataFim || '',
-                valorBolsa: data.contrato.valorBolsa || 0,
-                ativo: true,
-              }
             : undefined,
+        };
+      });
+      try {
+        localStorage.setItem('docflow_students', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const syncStudentContrato = (contrato: ContratoResponse) => {
+    setRawStudentsList((prev) => {
+      const updated = prev.map((s) => {
+        if (s.id !== contrato.aluno_id) return s;
+
+        const matchedInst = contrato.instituicao_id
+          ? instituicoes.find((i) => i.id === contrato.instituicao_id)
+          : undefined;
+        const matchedEmp = contrato.empresa_id
+          ? empresas.find((e) => e.id === contrato.empresa_id)
+          : undefined;
+
+        const nextEmpresaId = contrato.empresa_id ?? s.empresaId;
+        const nextEmpresaNome = matchedEmp?.razaoSocial || s.empresa;
+        const nextInstId = contrato.instituicao_id ?? s.instituicaoId;
+        const nextInstNome = matchedInst?.razaoSocial || s.instituicao;
+
+        return {
+          ...s,
+          instituicaoId: nextInstId,
+          instituicao: nextInstNome,
+          empresaId: nextEmpresaId,
+          empresa: nextEmpresaNome,
+          dadosAprendiz:
+            s.tipoVinculo === 'APRENDIZ' && contrato.ativo
+              ? {
+                  ...s.dadosAprendiz,
+                  numeroContratoAprendizagem: contrato.numero_contrato,
+                }
+              : s.dadosAprendiz,
+          dadosEstagiario:
+            s.tipoVinculo === 'ESTAGIARIO' && contrato.ativo
+              ? {
+                  ...s.dadosEstagiario,
+                  numeroTce: contrato.numero_contrato,
+                }
+              : s.dadosEstagiario,
+          documentos: s.documentos.map((d) =>
+            d.tipo === 'CONTRATO_TCE'
+              ? {
+                  ...d,
+                  validadeAte: contrato.data_fim || d.validadeAte,
+                  conteudoSensivelSimulado: {
+                    ...d.conteudoSensivelSimulado,
+                    empresaConcedente: nextEmpresaNome,
+                    valorBolsa: contrato.valor_bolsa
+                      ? `R$ ${contrato.valor_bolsa}`
+                      : d.conteudoSensivelSimulado?.valorBolsa,
+                  },
+                }
+              : d
+          ),
+          contratoAtivo: contrato.ativo
+            ? {
+                id: contrato.id,
+                numeroContrato: contrato.numero_contrato,
+                dataInicio: contrato.data_inicio,
+                dataFim: contrato.data_fim,
+                valorBolsa: contrato.valor_bolsa,
+                ativo: contrato.ativo,
+                etapa: contrato.etapa,
+                tipoVinculo: contrato.tipo_vinculo || s.tipoVinculo,
+                instituicaoId: nextInstId,
+                empresaId: nextEmpresaId,
+                observacoesContratacao: contrato.observacoes_contratacao || undefined,
+              }
+            : s.contratoAtivo,
         };
       });
       try {
@@ -2557,6 +2603,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         loginUser,
         setActiveCoordinatorUserId,
         updateStudent,
+        syncStudentContrato,
         removeStudent,
       }}
     >

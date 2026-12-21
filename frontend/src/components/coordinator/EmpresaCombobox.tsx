@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Building2, Check, ChevronDown, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { Empresa } from '@/lib/types';
 
 interface EmpresaComboboxProps {
@@ -168,8 +168,6 @@ export default function EmpresaCombobox({
     ? emptyOptionLabel
     : placeholder;
 
-  const isUnlinked = value === null || !selectedEmpresa;
-
   return (
     <div ref={containerRef} className="relative w-full" onKeyDown={handleListKeyDown}>
       <button
@@ -185,24 +183,28 @@ export default function EmpresaCombobox({
           if (isOpen) {
             closeMenu(false);
           } else {
-            setHighlightedIndex(0);
+            const currentIdx = options.findIndex((o) =>
+              o.kind === 'NONE' ? value === null : o.id === value
+            );
+            setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
             setIsOpen(true);
           }
         }}
         onKeyDown={handleTriggerKeyDown}
-        className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-left flex items-center justify-between gap-2 focus:outline-none focus:border-[#085078] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        className={`w-full h-10 px-3 rounded-lg border bg-slate-50 dark:bg-slate-800/80 text-sm text-left flex items-center justify-between gap-2 transition-colors cursor-pointer focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed ${
+          isOpen
+            ? 'border-[#085078] dark:border-cyan-500'
+            : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+        }`}
       >
-        <span className="flex items-center gap-2 min-w-0 flex-1">
-          <Building2 className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
-          <span
-            className={`truncate ${
-              isUnlinked
-                ? 'text-slate-500 dark:text-slate-400'
-                : 'text-slate-900 dark:text-white font-medium'
-            }`}
-          >
-            {displayLabel}
-          </span>
+        <span
+          className={`truncate flex-1 ${
+            selectedEmpresa || value === null
+              ? 'text-slate-900 dark:text-white'
+              : 'text-slate-400 dark:text-slate-500'
+          }`}
+        >
+          {displayLabel}
         </span>
         <ChevronDown
           className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${
@@ -212,8 +214,8 @@ export default function EmpresaCombobox({
       </button>
 
       {isOpen && (
-        <div className="absolute z-40 left-0 right-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
-          <div className="p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
+        <div className="absolute z-50 left-0 right-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-xl overflow-hidden">
+          <div className="p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -224,9 +226,9 @@ export default function EmpresaCombobox({
                   setSearchQuery(e.target.value);
                   setHighlightedIndex(0);
                 }}
-                placeholder="Buscar por razão social, fantasia ou CNPJ..."
+                placeholder="Buscar empresa..."
                 aria-label="Buscar empresa concedente"
-                className="w-full h-8 pl-8 pr-7 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#085078]"
+                className="w-full h-8 pl-8 pr-7 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#085078] dark:focus:border-cyan-500"
               />
               {searchQuery && (
                 <button
@@ -248,10 +250,10 @@ export default function EmpresaCombobox({
           <ul
             id={listboxId}
             role="listbox"
-            className="max-h-52 overflow-y-auto py-1 divide-y divide-slate-100/80 dark:divide-slate-800/60"
+            className="max-h-56 overflow-y-auto p-1.5 space-y-1"
           >
             {options.length === 0 ? (
-              <li className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+              <li className="px-3 py-3 text-center text-xs text-slate-500 dark:text-slate-400">
                 Nenhuma empresa encontrada para &ldquo;{searchQuery.trim()}&rdquo;.
               </li>
             ) : (
@@ -268,45 +270,20 @@ export default function EmpresaCombobox({
                       aria-selected={isSelected}
                       onMouseEnter={() => setHighlightedIndex(idx)}
                       onClick={() => handleSelectOption(option)}
-                      className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                        isHighlighted
-                          ? 'bg-slate-100 dark:bg-slate-800'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                      className={`w-full text-left px-3 py-2.5 rounded-lg text-xs flex items-center justify-between gap-2.5 transition-colors cursor-pointer border ${
+                        isSelected
+                          ? 'bg-[#085078]/10 text-[#085078] border-[#085078]/25 dark:bg-[#085078]/40 dark:text-cyan-100 dark:border-[#085078]/70 font-semibold'
+                          : isHighlighted
+                          ? 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-900 dark:text-white border-transparent'
+                          : 'text-slate-700 dark:text-slate-200 border-transparent hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
                       }`}
                     >
-                      <div className="min-w-0 flex-1">
-                        {option.kind === 'NONE' ? (
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-slate-600 dark:text-slate-300">
-                              {option.label}
-                            </span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                              Sem vínculo
-                            </span>
-                          </div>
-                        ) : (
-                          <>
-                            <p
-                              className={`truncate ${
-                                isSelected
-                                  ? 'font-semibold text-[#085078] dark:text-cyan-400'
-                                  : 'font-medium text-slate-900 dark:text-white'
-                              }`}
-                            >
-                              {option.empresa.razaoSocial}
-                            </p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                              {option.empresa.nomeFantasia}
-                              {option.empresa.cnpj && (
-                                <span className="font-mono"> • {option.empresa.cnpj}</span>
-                              )}
-                            </p>
-                          </>
-                        )}
-                      </div>
+                      <span className="truncate flex-1">
+                        {option.kind === 'NONE' ? option.label : option.empresa.razaoSocial}
+                      </span>
 
                       {isSelected && (
-                        <Check className="w-3.5 h-3.5 text-[#085078] dark:text-cyan-400 shrink-0" />
+                        <Check className="w-4 h-4 text-[#085078] dark:text-cyan-300 shrink-0" />
                       )}
                     </button>
                   </li>

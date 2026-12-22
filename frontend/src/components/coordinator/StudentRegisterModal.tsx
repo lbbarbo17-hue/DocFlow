@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { TipoVinculo } from '@/lib/types';
 import {
@@ -8,6 +8,7 @@ import {
   UserPlus,
   Check,
 } from 'lucide-react';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 interface StudentRegisterModalProps {
   isOpen: boolean;
@@ -45,6 +46,35 @@ export default function StudentRegisterModal({
     new Date().toISOString().split('T')[0]
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const turmaOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      turmas.map((t) => ({
+        value: t.id,
+        label: `${t.codigo} — ${t.nomeCurso}`,
+      })),
+    [turmas]
+  );
+
+  const empresaOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      empresas.map((emp) => ({
+        value: emp.razaoSocial,
+        label: emp.razaoSocial,
+        keywords: `${emp.nomeFantasia || ''} ${emp.cnpj || ''} ${emp.cidade || ''} ${emp.cidadeUf || ''}`,
+      })),
+    [empresas]
+  );
+
+  const instituicaoOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      instituicoes.map((inst) => ({
+        value: inst.razaoSocial,
+        label: inst.razaoSocial,
+        keywords: `${inst.cnpj || ''} ${inst.cidade || ''}`,
+      })),
+    [instituicoes]
+  );
 
   if (!isOpen) return null;
 
@@ -209,18 +239,15 @@ export default function StudentRegisterModal({
               <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                 Turma
               </label>
-              <select
-                required
+              <EnterpriseSelect
+                ariaLabel="Turma"
+                options={turmaOptions}
                 value={turmaId}
-                onChange={(e) => handleTurmaChange(e.target.value)}
-                className="w-full bg-slate-50/60 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 hover:border-slate-400 rounded-lg px-3.5 py-2 text-slate-950 dark:text-white font-medium focus:outline-none focus:border-[#085078] focus:bg-white dark:focus:bg-slate-900 transition-all cursor-pointer shadow-2xs"
-              >
-                {turmas.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.codigo} — {t.nomeCurso}
-                  </option>
-                ))}
-              </select>
+                onChange={handleTurmaChange}
+                searchable
+                searchPlaceholder="Buscar turma..."
+                placeholder="Selecione a turma..."
+              />
             </div>
 
             <div>
@@ -239,34 +266,30 @@ export default function StudentRegisterModal({
               <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                 Empresa Concedente
               </label>
-              <select
+              <EnterpriseSelect
+                ariaLabel="Empresa Concedente"
+                options={empresaOptions}
                 value={empresa}
-                onChange={(e) => setEmpresa(e.target.value)}
-                className="w-full bg-slate-50/60 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 hover:border-slate-400 rounded-lg px-3.5 py-2 text-slate-950 dark:text-white font-medium focus:outline-none focus:border-[#085078] focus:bg-white dark:focus:bg-slate-900 transition-all cursor-pointer shadow-2xs"
-              >
-                {empresas.map((emp) => (
-                  <option key={emp.id} value={emp.razaoSocial}>
-                    {emp.razaoSocial}
-                  </option>
-                ))}
-              </select>
+                onChange={setEmpresa}
+                searchable
+                searchPlaceholder="Buscar empresa..."
+                placeholder="Selecione a empresa..."
+              />
             </div>
 
             <div className="sm:col-span-2">
               <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                 Instituição de Ensino
               </label>
-              <select
+              <EnterpriseSelect
+                ariaLabel="Instituição de Ensino"
+                options={instituicaoOptions}
                 value={instituicao}
-                onChange={(e) => setInstituicao(e.target.value)}
-                className="w-full bg-slate-50/60 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 hover:border-slate-400 rounded-lg px-3.5 py-2 text-slate-950 dark:text-white font-medium focus:outline-none focus:border-[#085078] focus:bg-white dark:focus:bg-slate-900 transition-all cursor-pointer shadow-2xs"
-              >
-                {instituicoes.map((inst) => (
-                  <option key={inst.id} value={inst.razaoSocial}>
-                    {inst.razaoSocial}
-                  </option>
-                ))}
-              </select>
+                onChange={setInstituicao}
+                searchable
+                searchPlaceholder="Buscar instituição..."
+                placeholder="Selecione a instituição..."
+              />
             </div>
           </div>
 

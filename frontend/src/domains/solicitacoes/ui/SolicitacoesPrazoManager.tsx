@@ -344,8 +344,7 @@ export default function SolicitacoesPrazoManager({
       studentsList.map((s) => ({
         value: s.id,
         label: s.nome,
-        badge: s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário',
-        badgeTone: s.tipoVinculo === 'APRENDIZ' ? 'aprendiz' : 'estagiario',
+        keywords: `${s.matricula || ''} ${s.cpf || ''}`,
       })),
     [studentsList]
   );
@@ -379,16 +378,11 @@ export default function SolicitacoesPrazoManager({
           : 'lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-5 shadow-sm'
       }
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Plus className="w-4 h-4 text-[#085078] dark:text-cyan-400 shrink-0" />
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-            Nova Solicitação com Prazo
-          </h2>
-        </div>
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          Prazo obrigatório para envio do aluno
-        </span>
+      <div className="flex items-center gap-2">
+        <Plus className="w-4 h-4 text-[#085078] dark:text-cyan-400 shrink-0" />
+        <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+          Nova Solicitação com Prazo
+        </h2>
       </div>
 
       <form onSubmit={handleCreate} className="space-y-4">
@@ -459,18 +453,8 @@ export default function SolicitacoesPrazoManager({
                 onChange={(val) => setTurmaVinculoFiltro(val as 'ALL' | TipoVinculo)}
                 options={[
                   { value: 'ALL', label: 'Aprendizes e Estagiários' },
-                  {
-                    value: 'APRENDIZ',
-                    label: 'Somente Jovem Aprendiz',
-                    badge: 'Aprendiz',
-                    badgeTone: 'aprendiz',
-                  },
-                  {
-                    value: 'ESTAGIARIO',
-                    label: 'Somente Estagiário',
-                    badge: 'Estagiário',
-                    badgeTone: 'estagiario',
-                  },
+                  { value: 'APRENDIZ', label: 'Somente Jovem Aprendiz' },
+                  { value: 'ESTAGIARIO', label: 'Somente Estagiário' },
                 ]}
               />
             </div>
@@ -487,18 +471,8 @@ export default function SolicitacoesPrazoManager({
               value={tipoVinculoFiltro}
               onChange={(val) => setTipoVinculoFiltro(val as TipoVinculo)}
               options={[
-                {
-                  value: 'APRENDIZ',
-                  label: 'Jovem Aprendiz',
-                  badge: 'Aprendiz',
-                  badgeTone: 'aprendiz',
-                },
-                {
-                  value: 'ESTAGIARIO',
-                  label: 'Estagiário (TCE)',
-                  badge: 'Estagiário',
-                  badgeTone: 'estagiario',
-                },
+                { value: 'APRENDIZ', label: 'Jovem Aprendiz' },
+                { value: 'ESTAGIARIO', label: 'Estagiário (TCE)' },
               ]}
             />
           </div>
@@ -689,26 +663,17 @@ export default function SolicitacoesPrazoManager({
             />
           </div>
 
-          <div className="w-full sm:w-56 shrink-0">
+          <div className="w-full sm:w-auto sm:min-w-[235px] shrink-0">
             <EnterpriseSelect
               ariaLabel="Filtrar modalidade da lista"
               size="sm"
+              menuAlign="right"
               value={filtroVinculoLista}
               onChange={(val) => setFiltroVinculoLista(val as 'ALL' | TipoVinculo)}
               options={[
                 { value: 'ALL', label: 'Aprendizes e Estagiários' },
-                {
-                  value: 'APRENDIZ',
-                  label: 'Somente Aprendizes',
-                  badge: 'Aprendiz',
-                  badgeTone: 'aprendiz',
-                },
-                {
-                  value: 'ESTAGIARIO',
-                  label: 'Somente Estagiários',
-                  badge: 'Estagiário',
-                  badgeTone: 'estagiario',
-                },
+                { value: 'APRENDIZ', label: 'Somente Aprendizes' },
+                { value: 'ESTAGIARIO', label: 'Somente Estagiários' },
               ]}
             />
           </div>

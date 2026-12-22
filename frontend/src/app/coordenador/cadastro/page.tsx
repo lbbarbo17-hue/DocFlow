@@ -8,6 +8,7 @@ import { useApp } from '@/context/AppContext';
 import { TipoVinculo, DadosAprendiz, DadosEstagiario } from '@/lib/types';
 import { alunosApi, authApi, getTenantId, ApiError } from '@/lib/api';
 import { scrollToTop } from '@/lib/utils';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 const formatCPF = (val: string) => {
   const digits = val.replace(/\D/g, '').slice(0, 11);
@@ -451,6 +452,57 @@ export default function CadastroPage() {
 
   const recentStudents = allStudentsList.slice(0, 3);
 
+  const turmaOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      ...availableTurmasList.map((t) => ({
+        value: t.id,
+        label: `${t.codigo} — ${t.nomeCurso}`,
+      })),
+      { value: '__CUSTOM_TURMA__', label: '+ Informar outra turma / curso' },
+    ],
+    [availableTurmasList]
+  );
+
+  const instituicaoOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      instituicoes.map((inst) => ({
+        value: inst.id,
+        label: `${inst.razaoSocial}${inst.cidade ? ` (${inst.cidade})` : ''}`,
+        keywords: `${inst.cnpj || ''} ${inst.cidade || ''}`,
+      })),
+    [instituicoes]
+  );
+
+  const instituicaoTurmaOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      instituicoes.map((inst) => ({
+        value: inst.id,
+        label: inst.razaoSocial,
+        keywords: `${inst.cnpj || ''} ${inst.cidade || ''}`,
+      })),
+    [instituicoes]
+  );
+
+  const empresaOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      empresas.map((emp) => ({
+        value: emp.id,
+        label: `${emp.razaoSocial}${emp.cidade || emp.cidadeUf ? ` (${emp.cidade || emp.cidadeUf})` : ''}`,
+        keywords: `${emp.nomeFantasia || ''} ${emp.cnpj || ''} ${emp.cidade || ''} ${emp.cidadeUf || ''}`,
+      })),
+    [empresas]
+  );
+
+  const periodoOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: '2026.2 • Manhã', label: '2026.2 • Manhã' },
+      { value: '2026.2 • Tarde', label: '2026.2 • Tarde' },
+      { value: '2026.2 • Noite', label: '2026.2 • Noite' },
+      { value: '2026.2 • Integral', label: '2026.2 • Integral' },
+    ],
+    []
+  );
+
   const tabs = [
     { id: 'ALUNO' as const, label: 'Estudante' },
     { id: 'TURMA' as const, label: 'Turma' },
@@ -476,33 +528,24 @@ export default function CadastroPage() {
       </div>
 
       {/* 2. Navegação por Abas Horizontal Limpa e Alinhada à Esquerda */}
-      <div className="flex items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 overflow-x-auto">
-        <div className="flex items-center gap-6">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(tab.id);
-                scrollToTop('instant');
-              }}
-              className={`pb-3 text-sm transition-all shrink-0 cursor-pointer border-b-2 -mb-px ${
-                activeTab === tab.id
-                  ? 'border-[#085078] text-[#085078] dark:text-cyan-400 dark:border-cyan-400 font-bold'
-                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-medium'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <Link
-          href="/coordenador/contratos"
-          className="pb-3 text-xs font-medium text-[#085078] dark:text-cyan-400 hover:underline shrink-0"
-        >
-          Ir para Contratos →
-        </Link>
+      <div className="flex items-center gap-6 border-b border-slate-200 dark:border-slate-800 overflow-x-auto">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => {
+              setActiveTab(tab.id);
+              scrollToTop('instant');
+            }}
+            className={`pb-3 text-sm transition-all shrink-0 cursor-pointer border-b-2 -mb-px ${
+              activeTab === tab.id
+                ? 'border-[#085078] text-[#085078] dark:text-cyan-400 dark:border-cyan-400 font-bold'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-medium'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* 3. Grid Equilibrado em 2 Colunas */}
@@ -629,18 +672,15 @@ export default function CadastroPage() {
                     <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
                       Turma / Curso
                     </label>
-                    <select
+                    <EnterpriseSelect
+                      ariaLabel="Turma / Curso"
+                      options={turmaOptions}
                       value={turmaSelect}
-                      onChange={(e) => handleTurmaChange(e.target.value)}
-                      className={`${inputClass} cursor-pointer`}
-                    >
-                      {availableTurmasList.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.codigo} — {t.nomeCurso}
-                        </option>
-                      ))}
-                      <option value="__CUSTOM_TURMA__">+ Informar outra turma / curso</option>
-                    </select>
+                      onChange={handleTurmaChange}
+                      searchable
+                      searchPlaceholder="Buscar turma ou curso..."
+                      placeholder="Selecione a turma..."
+                    />
 
                     {turmaSelect === '__CUSTOM_TURMA__' && (
                       <input
@@ -702,18 +742,15 @@ export default function CadastroPage() {
                           className="w-full h-10 px-3 text-xs bg-slate-100/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-300 cursor-default"
                         />
                       ) : (
-                        <select
+                        <EnterpriseSelect
+                          ariaLabel="Instituição de Ensino"
+                          options={instituicaoOptions}
                           value={selectedInstituicaoId}
-                          onChange={(e) => setSelectedInstituicaoId(e.target.value)}
-                          className={`${inputClass} cursor-pointer`}
-                        >
-                          {instituicoes.map((inst) => (
-                            <option key={inst.id} value={inst.id}>
-                              {inst.razaoSocial}
-                              {inst.cidade ? ` (${inst.cidade})` : ''}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setSelectedInstituicaoId}
+                          searchable
+                          searchPlaceholder="Buscar instituição..."
+                          placeholder="Selecione a instituição..."
+                        />
                       )}
 
                       {showInlineInst && !isInstitutionCoord && (
@@ -788,18 +825,15 @@ export default function CadastroPage() {
                           className="w-full h-10 px-3 text-xs bg-slate-100/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-300 cursor-default"
                         />
                       ) : (
-                        <select
+                        <EnterpriseSelect
+                          ariaLabel="Empresa Concedente"
+                          options={empresaOptions}
                           value={selectedEmpresaId}
-                          onChange={(e) => setSelectedEmpresaId(e.target.value)}
-                          className={`${inputClass} cursor-pointer`}
-                        >
-                          {empresas.map((emp) => (
-                            <option key={emp.id} value={emp.id}>
-                              {emp.razaoSocial}
-                              {emp.cidade || emp.cidadeUf ? ` (${emp.cidade || emp.cidadeUf})` : ''}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setSelectedEmpresaId}
+                          searchable
+                          searchPlaceholder="Buscar empresa..."
+                          placeholder="Selecione a empresa..."
+                        />
                       )}
 
                       {showInlineEmpresa && !isCompanyCoord && (
@@ -1031,16 +1065,12 @@ export default function CadastroPage() {
                     <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
                       Turno / Período
                     </label>
-                    <select
+                    <EnterpriseSelect
+                      ariaLabel="Turno / Período"
+                      options={periodoOptions}
                       value={periodoTurma}
-                      onChange={(e) => setPeriodoTurma(e.target.value)}
-                      className={`${inputClass} cursor-pointer`}
-                    >
-                      <option value="2026.2 • Manhã">2026.2 • Manhã</option>
-                      <option value="2026.2 • Tarde">2026.2 • Tarde</option>
-                      <option value="2026.2 • Noite">2026.2 • Noite</option>
-                      <option value="2026.2 • Integral">2026.2 • Integral</option>
-                    </select>
+                      onChange={setPeriodoTurma}
+                    />
                   </div>
 
                   <div className="sm:col-span-2 space-y-1">
@@ -1069,17 +1099,15 @@ export default function CadastroPage() {
                         className="w-full h-10 px-3 text-xs bg-slate-100/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-300 cursor-default"
                       />
                     ) : (
-                      <select
+                      <EnterpriseSelect
+                        ariaLabel="Instituição de Ensino da Turma"
+                        options={instituicaoTurmaOptions}
                         value={instituicaoTurmaId}
-                        onChange={(e) => setInstituicaoTurmaId(e.target.value)}
-                        className={`${inputClass} cursor-pointer`}
-                      >
-                        {instituicoes.map((inst) => (
-                          <option key={inst.id} value={inst.id}>
-                            {inst.razaoSocial}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setInstituicaoTurmaId}
+                        searchable
+                        searchPlaceholder="Buscar instituição..."
+                        placeholder="Selecione a instituição..."
+                      />
                     )}
                   </div>
                 </div>

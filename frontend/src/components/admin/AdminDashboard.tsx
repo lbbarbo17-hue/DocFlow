@@ -17,6 +17,7 @@ import {
   Filter,
   RotateCcw,
 } from 'lucide-react';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 interface UnifiedMember {
   id: string;
@@ -87,6 +88,24 @@ export default function AdminDashboard() {
   const countCoordenadores = unifiedMembers.filter((m) => m.tipo === 'COORDENADOR').length;
   const countEstagiarios = unifiedMembers.filter((m) => m.tipo === 'ESTAGIARIO').length;
   const countAprendizes = unifiedMembers.filter((m) => m.tipo === 'APRENDIZ').length;
+
+  const entityFilterOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Todas as Instituições & Empresas' },
+      ...availableInstitutions.map((inst) => ({
+        value: inst,
+        label: inst,
+        group: 'Instituições de Ensino / Polos',
+      })),
+      ...empresas.map((emp) => ({
+        value: emp.razaoSocial,
+        label: emp.nomeFantasia || emp.razaoSocial,
+        keywords: `${emp.razaoSocial} ${emp.cnpj || ''}`,
+        group: 'Empresas Concedentes / RH',
+      })),
+    ],
+    [availableInstitutions, empresas]
+  );
 
   // Filtered members by Category Tab, Entity (Instituição/Empresa), and Search Term
   const filteredMembers = useMemo(() => {
@@ -306,32 +325,18 @@ export default function AdminDashboard() {
           </div>
 
           {/* Entity Dropdown (Instituição ou Empresa) */}
-          <div className="relative w-full sm:w-auto sm:min-w-[280px]">
-            <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-              <Building2 className="w-4 h-4" />
-            </div>
-            <select
-              value={selectedEntityFilter}
-              onChange={(e) => setSelectedEntityFilter(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/80 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-[#065373] dark:focus:ring-cyan-400 cursor-pointer truncate transition-all"
+          <div className="w-full sm:w-auto sm:min-w-[290px]">
+            <EnterpriseSelect
+              ariaLabel="Filtrar por Instituição de Ensino ou Empresa"
               title="Filtrar por Instituição de Ensino ou Empresa"
-            >
-              <option value="ALL">🏢 Todas as Instituições & Empresas</option>
-              <optgroup label="Instituições de Ensino / Polos">
-                {availableInstitutions.map((inst) => (
-                  <option key={inst} value={inst}>
-                    🏫 {inst}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Empresas Concedentes / RH">
-                {empresas.map((emp) => (
-                  <option key={emp.id} value={emp.razaoSocial}>
-                    🏢 {emp.nomeFantasia || emp.razaoSocial}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
+              size="sm"
+              searchable
+              searchPlaceholder="Buscar instituição ou empresa..."
+              leadingIcon={<Building2 className="w-4 h-4" />}
+              options={entityFilterOptions}
+              value={selectedEntityFilter}
+              onChange={setSelectedEntityFilter}
+            />
           </div>
         </div>
 

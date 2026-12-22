@@ -7,7 +7,7 @@ import { useApp } from '@/context/AppContext';
 import { cn, scrollToTop } from '@/lib/utils';
 import { TipoVinculo } from '@/lib/types';
 import DossierViewer from './DossierViewer';
-import EmpresaCombobox from './EmpresaCombobox';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 interface StudentMasterListProps {
   initialStudentId?: string;
@@ -217,6 +217,59 @@ export default function StudentMasterList({
 
   const studentToDelete = studentsList.find((s) => s.id === deleteConfirmId);
 
+  const empresaOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: '', label: 'Empresa não vinculada', keywords: 'sem vinculo nenhuma' },
+      ...empresas.map((emp) => ({
+        value: emp.id,
+        label: emp.razaoSocial,
+        keywords: `${emp.nomeFantasia || ''} ${emp.cnpj || ''} ${emp.cidade || ''} ${emp.cidadeUf || ''}`,
+      })),
+    ],
+    [empresas]
+  );
+
+  const turmaEditOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      turmas.map((t) => ({
+        value: t.id,
+        label: `${t.codigo} — ${t.nomeCurso}`,
+      })),
+    [turmas]
+  );
+
+  const turmaFilterOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Todas as Turmas' },
+      ...turmas.map((t) => ({
+        value: t.id,
+        label: t.codigo,
+        keywords: t.nomeCurso,
+      })),
+    ],
+    [turmas]
+  );
+
+  const riskFilterOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Todos os Status' },
+      { value: 'CRITICO', label: 'Crítico' },
+      { value: 'MEDIO', label: 'Atenção' },
+      { value: 'BAIXO', label: 'Em Dia' },
+    ],
+    []
+  );
+
+  const sortOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'URGENCIA', label: 'Ordenar por: Urgência' },
+      { value: 'CONFORMIDADE_ASC', label: 'Ordenar por: Menor Conformidade' },
+      { value: 'CONFORMIDADE_DESC', label: 'Ordenar por: Maior Conformidade' },
+      { value: 'NOME', label: 'Ordenar por: Nome (A - Z)' },
+    ],
+    []
+  );
+
   return (
     <div className="space-y-4">
       {editingStudentId && (
@@ -283,33 +336,40 @@ export default function StudentMasterList({
                   <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                     Empresa Concedente
                   </label>
-                  <EmpresaCombobox
-                    empresas={empresas}
-                    value={editForm.empresaId}
-                    onChange={(empresaId, emp) =>
+                  <EnterpriseSelect
+                    ariaLabel="Empresa Concedente"
+                    options={empresaOptions}
+                    value={editForm.empresaId ?? ''}
+                    onChange={(val) => {
+                      const empresaId = val || null;
+                      const emp = empresaId ? empresas.find((e) => e.id === empresaId) : undefined;
                       setEditForm((f) => ({
                         ...f,
                         empresaId,
                         empresa: emp?.razaoSocial || 'Empresa não vinculada',
-                      }))
-                    }
+                      }));
+                    }}
+                    searchable
+                    searchPlaceholder="Buscar empresa..."
+                    emptyMessage="Nenhuma empresa encontrada."
+                    placeholder="Selecione uma empresa concedente..."
                   />
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-slate-700 dark:text-slate-300">Turma / Curso</label>
-                  <select
+                  <EnterpriseSelect
+                    ariaLabel="Turma / Curso"
+                    options={turmaEditOptions}
                     value={editForm.turmaId}
-                    onChange={(e) => {
-                      const t = turmas.find((x) => x.id === e.target.value);
-                      setEditForm((f) => ({ ...f, turmaId: e.target.value, curso: t?.nomeCurso || f.curso }));
+                    onChange={(val) => {
+                      const t = turmas.find((x) => x.id === val);
+                      setEditForm((f) => ({ ...f, turmaId: val, curso: t?.nomeCurso || f.curso }));
                     }}
-                    className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-[#085078] cursor-pointer"
-                  >
-                    {turmas.map((t) => (
-                      <option key={t.id} value={t.id}>{t.codigo} — {t.nomeCurso}</option>
-                    ))}
-                  </select>
+                    searchable
+                    searchPlaceholder="Buscar turma..."
+                    placeholder="Selecione a turma..."
+                  />
                 </div>
 
                 <div className="space-y-1">
@@ -448,8 +508,8 @@ export default function StudentMasterList({
       )}
 
       {/* 1. Barra de Filtros Única e Enxuta */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 mb-6 flex flex-col sm:flex-row gap-3 shadow-sm">
-        <div className="relative flex-1">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 mb-6 flex flex-col lg:flex-row gap-3 shadow-sm">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -460,48 +520,41 @@ export default function StudentMasterList({
           />
         </div>
 
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
-          <select
-            value={selectedTurma}
-            onChange={(e) => setSelectedTurma(e.target.value)}
-            aria-label="Filtrar por turma"
-            className="h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-[#085078] cursor-pointer"
-          >
-            <option value="ALL">Todas as Turmas</option>
-            {turmas.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.codigo}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="w-full sm:w-auto sm:min-w-[165px]">
+            <EnterpriseSelect
+              ariaLabel="Filtrar por turma"
+              size="sm"
+              options={turmaFilterOptions}
+              value={selectedTurma}
+              onChange={setSelectedTurma}
+            />
+          </div>
 
-          <select
-            value={selectedRisk}
-            onChange={(e) => setSelectedRisk(e.target.value)}
-            aria-label="Filtrar por status"
-            className="h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-[#085078] cursor-pointer"
-          >
-            <option value="ALL">Todos os Status</option>
-            <option value="CRITICO">Crítico</option>
-            <option value="MEDIO">Atenção</option>
-            <option value="BAIXO">Em Dia</option>
-          </select>
+          <div className="w-full sm:w-auto sm:min-w-[160px]">
+            <EnterpriseSelect
+              ariaLabel="Filtrar por status"
+              size="sm"
+              options={riskFilterOptions}
+              value={selectedRisk}
+              onChange={setSelectedRisk}
+            />
+          </div>
 
-          <select
-            value={sortBy}
-            onChange={(e) =>
-              setSortBy(
-                e.target.value as 'URGENCIA' | 'CONFORMIDADE_ASC' | 'CONFORMIDADE_DESC' | 'NOME'
-              )
-            }
-            aria-label="Ordenar por"
-            className="h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-[#085078] cursor-pointer"
-          >
-            <option value="URGENCIA">Ordenar por: Urgência</option>
-            <option value="CONFORMIDADE_ASC">Ordenar por: Menor Conformidade</option>
-            <option value="CONFORMIDADE_DESC">Ordenar por: Maior Conformidade</option>
-            <option value="NOME">Ordenar por: Nome (A - Z)</option>
-          </select>
+          <div className="w-full sm:w-auto sm:min-w-[245px]">
+            <EnterpriseSelect
+              ariaLabel="Ordenar por"
+              size="sm"
+              menuAlign="right"
+              options={sortOptions}
+              value={sortBy}
+              onChange={(val) =>
+                setSortBy(
+                  val as 'URGENCIA' | 'CONFORMIDADE_ASC' | 'CONFORMIDADE_DESC' | 'NOME'
+                )
+              }
+            />
+          </div>
         </div>
       </div>
 

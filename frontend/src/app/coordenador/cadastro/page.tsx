@@ -6,8 +6,9 @@ import Link from 'next/link';
 import { Eye, EyeOff, Copy, Check } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { TipoVinculo, DadosAprendiz, DadosEstagiario } from '@/lib/types';
-import { alunosApi, contratosApi, authApi, getTenantId } from '@/lib/api';
+import { alunosApi, authApi, getTenantId, ApiError } from '@/lib/api';
 import { scrollToTop } from '@/lib/utils';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 const formatCPF = (val: string) => {
   const digits = val.replace(/\D/g, '').slice(0, 11);
@@ -62,7 +63,7 @@ export default function CadastroPage() {
     setToastMessage,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'ALUNO' | 'TURMA' | 'CONTRATO'>('ALUNO');
+  const [activeTab, setActiveTab] = useState<'ALUNO' | 'TURMA'>('ALUNO');
   const [copiedCred, setCopiedCred] = useState(false);
 
   const isCompanyCoord =
@@ -122,10 +123,8 @@ export default function CadastroPage() {
   const [serieCtps, setSerieCtps] = useState('');
   const [cbo, setCbo] = useState('');
   const [cursoAprendizagem, setCursoAprendizagem] = useState('');
-  const [numeroContratoAprendizagem, setNumeroContratoAprendizagem] = useState('');
 
   // Campos específicos de Estagiário (dados_estagiario)
-  const [numeroTce, setNumeroTce] = useState('');
   const [apoliceSeguro, setApoliceSeguro] = useState('');
   const [seguradora, setSeguradora] = useState('');
   const [supervisorEmpresa, setSupervisorEmpresa] = useState('');
@@ -138,16 +137,6 @@ export default function CadastroPage() {
   const [periodoTurma, setPeriodoTurma] = useState('2026.2 • Manhã');
   const [instituicaoTurmaId, setInstituicaoTurmaId] = useState(instituicoes[0]?.id || '');
   const [isSubmittingTurma, setIsSubmittingTurma] = useState(false);
-
-  // Aba Contrato
-  const [contratoAlunoId, setContratoAlunoId] = useState<string>('');
-  const [contratoNumero, setContratoNumero] = useState<string>('');
-  const [contratoInicio, setContratoInicio] = useState<string>(
-    new Date().toISOString().split('T')[0]
-  );
-  const [contratoFim, setContratoFim] = useState<string>('2026-12-15');
-  const [contratoBolsa, setContratoBolsa] = useState<string>('1650');
-  const [isSubmittingContrato, setIsSubmittingContrato] = useState(false);
 
   // Sincroniza instituição ou empresa travada conforme perfil do coordenador
   useEffect(() => {
@@ -307,15 +296,12 @@ export default function CadastroPage() {
             serieCtps: serieCtps.trim() || undefined,
             cbo: cbo.trim() || undefined,
             cursoAprendizagem: cursoAprendizagem.trim() || finalCurso,
-            numeroContratoAprendizagem:
-              numeroContratoAprendizagem.trim() || `APREND-2026-${matricula.trim()}`,
           }
         : undefined;
 
     const dadosEstagiarioPayload: DadosEstagiario | undefined =
       tipoVinculo === 'ESTAGIARIO'
         ? {
-            numeroTce: numeroTce.trim() || `TCE-2026-${matricula.trim()}`,
             apoliceSeguro: apoliceSeguro.trim() || undefined,
             seguradora: seguradora.trim() || undefined,
             supervisorEmpresa: supervisorEmpresa.trim() || undefined,
@@ -327,18 +313,8 @@ export default function CadastroPage() {
     setIsSubmittingAluno(true);
 
     const tenantId = getTenantId() || '6a7eb67b-bddc-4ad1-8898-0106ff268ed5';
-
-    try {
-      await authApi.register({
-        tenant_id: tenantId,
-        email: cleanEmail,
-        nome: nome.trim(),
-        perfil: 'ESTUDANTE',
-        senha: studentPassword,
-      });
-    } catch {}
-
     let createdBackendId: string | undefined = undefined;
+
     try {
       const novoAluno = await alunosApi.create({
         nome: nome.trim(),
@@ -357,13 +333,11 @@ export default function CadastroPage() {
                 serie_ctps: dadosAprendizPayload.serieCtps,
                 cbo: dadosAprendizPayload.cbo,
                 curso_aprendizagem: dadosAprendizPayload.cursoAprendizagem,
-                numero_contrato_aprendizagem: dadosAprendizPayload.numeroContratoAprendizagem,
               }
             : undefined,
         dados_estagiario:
           tipoVinculo === 'ESTAGIARIO' && dadosEstagiarioPayload
             ? {
-                numero_tce: dadosEstagiarioPayload.numeroTce,
                 apolice_seguro: dadosEstagiarioPayload.apoliceSeguro,
                 seguradora: dadosEstagiarioPayload.seguradora,
                 supervisor_empresa: dadosEstagiarioPayload.supervisorEmpresa,
@@ -375,23 +349,27 @@ export default function CadastroPage() {
 
       if (novoAluno && novoAluno.id) {
         createdBackendId = novoAluno.id;
-        const numeroContrato =
-          tipoVinculo === 'APRENDIZ'
-            ? dadosAprendizPayload?.numeroContratoAprendizagem || `APREND-2026-${matricula.trim()}`
-            : dadosEstagiarioPayload?.numeroTce || `TCE-2026-${matricula.trim()}`;
-        contratosApi
-          .create({
-            aluno_id: novoAluno.id,
-            numero_contrato: numeroContrato,
-            data_inicio: dataAdmissao || new Date().toISOString().split('T')[0],
-            data_fim: '2026-12-15',
-            valor_bolsa: 1650.0,
-            instituicao_id: isUuid(resolvedInstituicaoObj?.id) ? resolvedInstituicaoObj?.id : undefined,
-            empresa_id: isUuid(resolvedEmpresaObj?.id) ? resolvedEmpresaObj?.id : undefined,
+        await authApi
+          .register({
+            tenant_id: tenantId,
+            email: cleanEmail,
+            nome: nome.trim(),
+            perfil: 'ESTUDANTE',
+            senha: studentPassword,
           })
           .catch(() => {});
       }
-    } catch {}
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setToastMessage({
+          title: 'Erro ao cadastrar estudante',
+          desc: err.message,
+          type: 'error',
+        });
+        setIsSubmittingAluno(false);
+        return;
+      }
+    }
 
     const created = addNewStudent({
       id: createdBackendId,
@@ -416,12 +394,12 @@ export default function CadastroPage() {
         tipoVinculo === 'APRENDIZ'
           ? 'Jovem Aprendiz cadastrado'
           : 'Estagiário cadastrado',
-      desc: `${nome} vinculado(a) a ${finalInstituicaoNome} e ${finalEmpresaNome}.`,
+      desc: `${nome} vinculado(a) a ${finalInstituicaoNome} e ${finalEmpresaNome}. Registre o contrato na aba Contratos.`,
       type: 'success',
     });
 
     setIsSubmittingAluno(false);
-    router.push(`/coordenador/dossies?student=${created.id}`);
+    router.push(`/coordenador/contratos?student=${created.id}`);
   };
 
   const handleTurmaSubmit = (e: React.FormEvent) => {
@@ -464,46 +442,6 @@ export default function CadastroPage() {
     router.push('/analytics');
   };
 
-  const handleContratoSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!contratoAlunoId || !contratoNumero.trim() || !contratoInicio || !contratoFim) {
-      setToastMessage({
-        title: 'Campos Obrigatórios',
-        desc: 'Selecione o estudante e preencha todos os campos do contrato.',
-        type: 'error',
-      });
-      return;
-    }
-    setIsSubmittingContrato(true);
-    try {
-      const bolsaNum = parseFloat(contratoBolsa.replace(',', '.'));
-      await contratosApi.create({
-        aluno_id: contratoAlunoId,
-        numero_contrato: contratoNumero.trim(),
-        data_inicio: contratoInicio,
-        data_fim: contratoFim,
-        valor_bolsa: isNaN(bolsaNum) ? undefined : bolsaNum,
-      });
-      setToastMessage({
-        title: 'Contrato Registrado!',
-        desc: contratoNumero.trim(),
-        type: 'success',
-      });
-      setContratoNumero('');
-      setContratoAlunoId('');
-      setContratoInicio(new Date().toISOString().split('T')[0]);
-      setContratoFim('2026-12-15');
-      setContratoBolsa('1650');
-    } catch {
-      setToastMessage({
-        title: 'Erro ao Registrar Contrato',
-        desc: 'Verifique os dados e tente novamente.',
-        type: 'error',
-      });
-    }
-    setIsSubmittingContrato(false);
-  };
-
   const selectedTurmaObj = availableTurmasList.find((t) => t.id === turmaSelect);
   const previewTurmaLabel =
     turmaSelect === '__CUSTOM_TURMA__'
@@ -512,13 +450,62 @@ export default function CadastroPage() {
       ? `${selectedTurmaObj.codigo} — ${selectedTurmaObj.nomeCurso}`
       : curso;
 
-  const selectedContratoStudent = allStudentsList.find((s) => s.id === contratoAlunoId);
   const recentStudents = allStudentsList.slice(0, 3);
+
+  const turmaOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      ...availableTurmasList.map((t) => ({
+        value: t.id,
+        label: `${t.codigo} — ${t.nomeCurso}`,
+      })),
+      { value: '__CUSTOM_TURMA__', label: '+ Informar outra turma / curso' },
+    ],
+    [availableTurmasList]
+  );
+
+  const instituicaoOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      instituicoes.map((inst) => ({
+        value: inst.id,
+        label: `${inst.razaoSocial}${inst.cidade ? ` (${inst.cidade})` : ''}`,
+        keywords: `${inst.cnpj || ''} ${inst.cidade || ''}`,
+      })),
+    [instituicoes]
+  );
+
+  const instituicaoTurmaOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      instituicoes.map((inst) => ({
+        value: inst.id,
+        label: inst.razaoSocial,
+        keywords: `${inst.cnpj || ''} ${inst.cidade || ''}`,
+      })),
+    [instituicoes]
+  );
+
+  const empresaOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      empresas.map((emp) => ({
+        value: emp.id,
+        label: `${emp.razaoSocial}${emp.cidade || emp.cidadeUf ? ` (${emp.cidade || emp.cidadeUf})` : ''}`,
+        keywords: `${emp.nomeFantasia || ''} ${emp.cnpj || ''} ${emp.cidade || ''} ${emp.cidadeUf || ''}`,
+      })),
+    [empresas]
+  );
+
+  const periodoOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: '2026.2 • Manhã', label: '2026.2 • Manhã' },
+      { value: '2026.2 • Tarde', label: '2026.2 • Tarde' },
+      { value: '2026.2 • Noite', label: '2026.2 • Noite' },
+      { value: '2026.2 • Integral', label: '2026.2 • Integral' },
+    ],
+    []
+  );
 
   const tabs = [
     { id: 'ALUNO' as const, label: 'Estudante' },
     { id: 'TURMA' as const, label: 'Turma' },
-    { id: 'CONTRATO' as const, label: 'Contrato / TCE' },
   ];
 
   const inputClass =
@@ -685,18 +672,15 @@ export default function CadastroPage() {
                     <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
                       Turma / Curso
                     </label>
-                    <select
+                    <EnterpriseSelect
+                      ariaLabel="Turma / Curso"
+                      options={turmaOptions}
                       value={turmaSelect}
-                      onChange={(e) => handleTurmaChange(e.target.value)}
-                      className={`${inputClass} cursor-pointer`}
-                    >
-                      {availableTurmasList.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.codigo} — {t.nomeCurso}
-                        </option>
-                      ))}
-                      <option value="__CUSTOM_TURMA__">+ Informar outra turma / curso</option>
-                    </select>
+                      onChange={handleTurmaChange}
+                      searchable
+                      searchPlaceholder="Buscar turma ou curso..."
+                      placeholder="Selecione a turma..."
+                    />
 
                     {turmaSelect === '__CUSTOM_TURMA__' && (
                       <input
@@ -758,18 +742,15 @@ export default function CadastroPage() {
                           className="w-full h-10 px-3 text-xs bg-slate-100/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-300 cursor-default"
                         />
                       ) : (
-                        <select
+                        <EnterpriseSelect
+                          ariaLabel="Instituição de Ensino"
+                          options={instituicaoOptions}
                           value={selectedInstituicaoId}
-                          onChange={(e) => setSelectedInstituicaoId(e.target.value)}
-                          className={`${inputClass} cursor-pointer`}
-                        >
-                          {instituicoes.map((inst) => (
-                            <option key={inst.id} value={inst.id}>
-                              {inst.razaoSocial}
-                              {inst.cidade ? ` (${inst.cidade})` : ''}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setSelectedInstituicaoId}
+                          searchable
+                          searchPlaceholder="Buscar instituição..."
+                          placeholder="Selecione a instituição..."
+                        />
                       )}
 
                       {showInlineInst && !isInstitutionCoord && (
@@ -844,18 +825,15 @@ export default function CadastroPage() {
                           className="w-full h-10 px-3 text-xs bg-slate-100/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-300 cursor-default"
                         />
                       ) : (
-                        <select
+                        <EnterpriseSelect
+                          ariaLabel="Empresa Concedente"
+                          options={empresaOptions}
                           value={selectedEmpresaId}
-                          onChange={(e) => setSelectedEmpresaId(e.target.value)}
-                          className={`${inputClass} cursor-pointer`}
-                        >
-                          {empresas.map((emp) => (
-                            <option key={emp.id} value={emp.id}>
-                              {emp.razaoSocial}
-                              {emp.cidade || emp.cidadeUf ? ` (${emp.cidade || emp.cidadeUf})` : ''}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setSelectedEmpresaId}
+                          searchable
+                          searchPlaceholder="Buscar empresa..."
+                          placeholder="Selecione a empresa..."
+                        />
                       )}
 
                       {showInlineEmpresa && !isCompanyCoord && (
@@ -958,19 +936,6 @@ export default function CadastroPage() {
 
                       <div className="space-y-1">
                         <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
-                          Nº Contrato de Aprendizagem
-                        </label>
-                        <input
-                          type="text"
-                          value={numeroContratoAprendizagem}
-                          onChange={(e) => setNumeroContratoAprendizagem(e.target.value)}
-                          placeholder="Ex: APREND-2026-001"
-                          className={`${inputClass} font-mono`}
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2 space-y-1">
-                        <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
                           Curso de Aprendizagem
                         </label>
                         <input
@@ -984,19 +949,6 @@ export default function CadastroPage() {
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
-                          Número do TCE
-                        </label>
-                        <input
-                          type="text"
-                          value={numeroTce}
-                          onChange={(e) => setNumeroTce(e.target.value)}
-                          placeholder="Ex: TCE-2026-042"
-                          className={`${inputClass} font-mono`}
-                        />
-                      </div>
-
                       <div className="space-y-1">
                         <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
                           Apólice de Seguro
@@ -1049,7 +1001,7 @@ export default function CadastroPage() {
                         />
                       </div>
 
-                      <div className="space-y-1">
+                      <div className="sm:col-span-2 space-y-1">
                         <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
                           Semestre Atual
                         </label>
@@ -1113,16 +1065,12 @@ export default function CadastroPage() {
                     <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
                       Turno / Período
                     </label>
-                    <select
+                    <EnterpriseSelect
+                      ariaLabel="Turno / Período"
+                      options={periodoOptions}
                       value={periodoTurma}
-                      onChange={(e) => setPeriodoTurma(e.target.value)}
-                      className={`${inputClass} cursor-pointer`}
-                    >
-                      <option value="2026.2 • Manhã">2026.2 • Manhã</option>
-                      <option value="2026.2 • Tarde">2026.2 • Tarde</option>
-                      <option value="2026.2 • Noite">2026.2 • Noite</option>
-                      <option value="2026.2 • Integral">2026.2 • Integral</option>
-                    </select>
+                      onChange={setPeriodoTurma}
+                    />
                   </div>
 
                   <div className="sm:col-span-2 space-y-1">
@@ -1151,17 +1099,15 @@ export default function CadastroPage() {
                         className="w-full h-10 px-3 text-xs bg-slate-100/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-300 cursor-default"
                       />
                     ) : (
-                      <select
+                      <EnterpriseSelect
+                        ariaLabel="Instituição de Ensino da Turma"
+                        options={instituicaoTurmaOptions}
                         value={instituicaoTurmaId}
-                        onChange={(e) => setInstituicaoTurmaId(e.target.value)}
-                        className={`${inputClass} cursor-pointer`}
-                      >
-                        {instituicoes.map((inst) => (
-                          <option key={inst.id} value={inst.id}>
-                            {inst.razaoSocial}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setInstituicaoTurmaId}
+                        searchable
+                        searchPlaceholder="Buscar instituição..."
+                        placeholder="Selecione a instituição..."
+                      />
                     )}
                   </div>
                 </div>
@@ -1181,111 +1127,6 @@ export default function CadastroPage() {
                   className="px-5 py-2.5 text-xs font-medium text-white bg-[#085078] hover:bg-[#063f60] rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {isSubmittingTurma ? 'Salvando...' : 'Salvar Turma'}
-                </button>
-              </div>
-            </form>
-          )}
-
-          {activeTab === 'CONTRATO' && (
-            <form onSubmit={handleContratoSubmit}>
-              <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800">
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  Novo Contrato / Termo de Compromisso (TCE)
-                </h2>
-              </div>
-
-              <div className="p-6 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2 space-y-1">
-                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
-                      Estudante
-                    </label>
-                    <select
-                      required
-                      value={contratoAlunoId}
-                      onChange={(e) => setContratoAlunoId(e.target.value)}
-                      className={`${inputClass} cursor-pointer`}
-                    >
-                      <option value="">Selecione o estudante...</option>
-                      {allStudentsList.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.nome} ({s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}) —{' '}
-                          {s.matricula}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-2 space-y-1">
-                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
-                      Número do Contrato / TCE
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={contratoNumero}
-                      onChange={(e) => setContratoNumero(e.target.value)}
-                      placeholder="Ex: TCE-2026-042 ou APREND-2026-0199"
-                      className={`${inputClass} font-mono`}
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
-                      Data de Início
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={contratoInicio}
-                      onChange={(e) => setContratoInicio(e.target.value)}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
-                      Data de Término
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={contratoFim}
-                      onChange={(e) => setContratoFim(e.target.value)}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2 space-y-1">
-                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
-                      Bolsa-Auxílio Mensal (R$)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={contratoBolsa}
-                      onChange={(e) => setContratoBolsa(e.target.value)}
-                      placeholder="Ex: 1650.00"
-                      className={`${inputClass} font-mono`}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="px-6 py-4 bg-slate-50/70 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => router.push('/coordenador/dossies')}
-                  className="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingContrato}
-                  className="px-5 py-2.5 text-xs font-medium text-white bg-[#085078] hover:bg-[#063f60] rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {isSubmittingContrato ? 'Registrando...' : 'Salvar Contrato / TCE'}
                 </button>
               </div>
             </form>
@@ -1397,29 +1238,6 @@ export default function CadastroPage() {
                   <span className="text-slate-500 dark:text-slate-400 block">Período</span>
                   <p className="font-medium text-slate-800 dark:text-slate-200 mt-0.5">
                     {periodoTurma}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'CONTRATO' && (
-              <div className="space-y-3 text-xs">
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 block">Estudante</span>
-                  <p className="font-semibold text-slate-900 dark:text-white mt-0.5 truncate">
-                    {selectedContratoStudent?.nome || 'Selecione um estudante'}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 block">Número</span>
-                  <p className="font-mono font-medium text-slate-800 dark:text-slate-200 mt-0.5">
-                    {contratoNumero.trim() || 'A definir'}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 block">Vigência</span>
-                  <p className="font-medium text-slate-800 dark:text-slate-200 mt-0.5">
-                    {formatShortDate(contratoInicio)} até {formatShortDate(contratoFim)}
                   </p>
                 </div>
               </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { TipoVinculo } from '@/lib/types';
 import {
@@ -8,6 +8,7 @@ import {
   UserPlus,
   Check,
 } from 'lucide-react';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 interface StudentRegisterModalProps {
   isOpen: boolean;
@@ -28,7 +29,7 @@ export default function StudentRegisterModal({
   onClose,
   onSuccess,
 }: StudentRegisterModalProps) {
-  const { turmas, empresas, addNewStudent, setToastMessage } = useApp();
+  const { turmas, empresas, instituicoes, activeInstitution, addNewStudent, setToastMessage } = useApp();
 
   const [nome, setNome] = useState('');
   const [cpf, setCpf] = useState('');
@@ -37,12 +38,43 @@ export default function StudentRegisterModal({
   const [tipoVinculo, setTipoVinculo] = useState<TipoVinculo>('APRENDIZ');
   const [turmaId, setTurmaId] = useState(turmas[0]?.id || '');
   const [curso, setCurso] = useState(turmas[0]?.nomeCurso || 'Técnico em Desenvolvimento de Sistemas');
-  const [empresa, setEmpresa] = useState(empresas[0]?.razaoSocial || 'TechCorp Soluções Digitais S.A.');
-  const [instituicao, setInstituicao] = useState('ETEC Politécnica de São Paulo');
+  const [empresa, setEmpresa] = useState(empresas[0]?.razaoSocial || '');
+  const [instituicao, setInstituicao] = useState(
+    activeInstitution || instituicoes[0]?.razaoSocial || ''
+  );
   const [dataAdmissao, setDataAdmissao] = useState(
     new Date().toISOString().split('T')[0]
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const turmaOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      turmas.map((t) => ({
+        value: t.id,
+        label: `${t.codigo} — ${t.nomeCurso}`,
+      })),
+    [turmas]
+  );
+
+  const empresaOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      empresas.map((emp) => ({
+        value: emp.razaoSocial,
+        label: emp.razaoSocial,
+        keywords: `${emp.nomeFantasia || ''} ${emp.cnpj || ''} ${emp.cidade || ''} ${emp.cidadeUf || ''}`,
+      })),
+    [empresas]
+  );
+
+  const instituicaoOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      instituicoes.map((inst) => ({
+        value: inst.razaoSocial,
+        label: inst.razaoSocial,
+        keywords: `${inst.cnpj || ''} ${inst.cidade || ''}`,
+      })),
+    [instituicoes]
+  );
 
   if (!isOpen) return null;
 
@@ -74,8 +106,8 @@ export default function StudentRegisterModal({
       tipoVinculo,
       turmaId,
       curso,
-      empresa: empresa || 'Empresa Parceira',
-      instituicao: tipoVinculo === 'APRENDIZ' ? instituicao : undefined,
+      empresa: empresa || undefined,
+      instituicao: instituicao.trim() || undefined,
       dataAdmissao,
     });
 
@@ -207,18 +239,15 @@ export default function StudentRegisterModal({
               <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                 Turma
               </label>
-              <select
-                required
+              <EnterpriseSelect
+                ariaLabel="Turma"
+                options={turmaOptions}
                 value={turmaId}
-                onChange={(e) => handleTurmaChange(e.target.value)}
-                className="w-full bg-slate-50/60 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 hover:border-slate-400 rounded-lg px-3.5 py-2 text-slate-950 dark:text-white font-medium focus:outline-none focus:border-[#085078] focus:bg-white dark:focus:bg-slate-900 transition-all cursor-pointer shadow-2xs"
-              >
-                {turmas.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.codigo} — {t.nomeCurso}
-                  </option>
-                ))}
-              </select>
+                onChange={handleTurmaChange}
+                searchable
+                searchPlaceholder="Buscar turma..."
+                placeholder="Selecione a turma..."
+              />
             </div>
 
             <div>
@@ -237,33 +266,31 @@ export default function StudentRegisterModal({
               <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                 Empresa Concedente
               </label>
-              <select
+              <EnterpriseSelect
+                ariaLabel="Empresa Concedente"
+                options={empresaOptions}
                 value={empresa}
-                onChange={(e) => setEmpresa(e.target.value)}
-                className="w-full bg-slate-50/60 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 hover:border-slate-400 rounded-lg px-3.5 py-2 text-slate-950 dark:text-white font-medium focus:outline-none focus:border-[#085078] focus:bg-white dark:focus:bg-slate-900 transition-all cursor-pointer shadow-2xs"
-              >
-                {empresas.map((emp) => (
-                  <option key={emp.id} value={emp.razaoSocial}>
-                    {emp.razaoSocial}
-                  </option>
-                ))}
-              </select>
+                onChange={setEmpresa}
+                searchable
+                searchPlaceholder="Buscar empresa..."
+                placeholder="Selecione a empresa..."
+              />
             </div>
 
-            {tipoVinculo === 'APRENDIZ' && (
-              <div className="sm:col-span-2">
-                <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
-                  Instituição de Ensino
-                </label>
-                <input
-                  type="text"
-                  value={instituicao}
-                  onChange={(e) => setInstituicao(e.target.value)}
-                  placeholder="ETEC Politécnica de São Paulo"
-                  className="w-full bg-slate-50/60 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 hover:border-slate-400 rounded-lg px-3.5 py-2 text-slate-950 dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400 font-medium focus:outline-none focus:border-[#085078] focus:bg-white dark:focus:bg-slate-900 transition-all shadow-2xs"
-                />
-              </div>
-            )}
+            <div className="sm:col-span-2">
+              <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
+                Instituição de Ensino
+              </label>
+              <EnterpriseSelect
+                ariaLabel="Instituição de Ensino"
+                options={instituicaoOptions}
+                value={instituicao}
+                onChange={setInstituicao}
+                searchable
+                searchPlaceholder="Buscar instituição..."
+                placeholder="Selecione a instituição..."
+              />
+            </div>
           </div>
 
           {/* Footer Actions */}

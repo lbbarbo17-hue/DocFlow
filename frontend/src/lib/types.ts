@@ -26,6 +26,115 @@ export type StatusDocumento =
 
 export type NivelRisco = 'BAIXO' | 'MEDIO' | 'CRITICO';
 
+export type EtapaContrato =
+  | 'CONTRATACAO'
+  | 'VIGENTE'
+  | 'RENOVACAO'
+  | 'ENCERRADO'
+  | 'RESCINDIDO';
+
+export type FaseDocumentoContrato = 'CONTRATACAO' | 'DURANTE_CONTRATO';
+
+export type StatusSolicitacaoDocumento =
+  | 'PENDENTE'
+  | 'ENVIADO'
+  | 'RECUSADO'
+  | 'CONCLUIDO'
+  | 'CANCELADO';
+
+export type SituacaoPrazo =
+  | 'PENDENTE'
+  | 'PROXIMO_PRAZO'
+  | 'ATRASADO'
+  | 'ENVIADO'
+  | 'RECUSADO_REENVIO'
+  | 'CONCLUIDO'
+  | 'CANCELADO';
+
+export type SituacaoEntrega = 'NO_PRAZO' | 'EM_ATRASO';
+
+export type PapelAssinatura = 'PROFESSOR' | 'GESTOR_COORDENADOR' | 'ALUNO';
+
+export type StatusAssinaturaPapel = 'PENDENTE' | 'ASSINADO' | 'RECUSADO';
+
+export type TipoObservacao =
+  | 'OBSERVACAO'
+  | 'OCORRENCIA'
+  | 'ADVERTENCIA'
+  | 'ELOGIO'
+  | 'ACOMPANHAMENTO';
+
+export interface PrazoHistoricoEvento {
+  evento: string;
+  prazo_limite: string;
+  ator: string;
+  detalhe?: string | null;
+  situacao_entrega?: SituacaoEntrega;
+  enviado_em?: string;
+  registrado_em: string;
+}
+
+export interface SolicitacaoDocumentoItem {
+  id: string;
+  alunoId: string;
+  contratoId?: string;
+  criadoPorNome?: string;
+  tipoDocumento: TipoDocumento | string;
+  faseContrato: FaseDocumentoContrato;
+  titulo: string;
+  descricao?: string;
+  prazoLimite: string;
+  status: StatusSolicitacaoDocumento;
+  situacaoPrazo: SituacaoPrazo;
+  podeEnviar: boolean;
+  documentoId?: string;
+  enviadoEm?: string;
+  entregueEmAtraso?: boolean;
+  situacaoEntrega?: SituacaoEntrega;
+  justificativaRecusa?: string;
+  historicoPrazos: PrazoHistoricoEvento[];
+  createdAt?: string;
+}
+
+export interface CicloAssinaturaItem {
+  id: string;
+  alunoId: string;
+  contratoId?: string;
+  documentoId?: string;
+  moduloSemestre: string;
+  titulo: string;
+  statusProfessor: StatusAssinaturaPapel;
+  assinadoProfessorPor?: string;
+  assinadoProfessorEm?: string;
+  justificativaProfessor?: string;
+  statusGestor: StatusAssinaturaPapel;
+  assinadoGestorPor?: string;
+  assinadoGestorEm?: string;
+  justificativaGestor?: string;
+  statusAluno: StatusAssinaturaPapel;
+  assinadoAlunoPor?: string;
+  assinadoAlunoEm?: string;
+  justificativaAluno?: string;
+  registroHistorico: Array<{
+    evento: string;
+    ator: string;
+    detalhe: string;
+    registrado_em: string;
+  }>;
+}
+
+export interface ObservacaoOcorrenciaItem {
+  id: string;
+  alunoId: string;
+  contratoId?: string;
+  autorNome: string;
+  tipo: TipoObservacao;
+  cicloReferencia?: string;
+  titulo: string;
+  descricao: string;
+  dataEvento: string;
+}
+
 export interface DocumentItem {
   id: string;
   tipo: TipoDocumento;
@@ -49,6 +158,9 @@ export interface DocumentItem {
   justificativaRecusa?: string;
   aprovadoPor?: string;
   dataAvaliacao?: string;
+  faseContrato?: FaseDocumentoContrato;
+  solicitacaoId?: string;
+  contratoId?: string;
   conteudoSensivelSimulado?: {
     rgNumero?: string;
     rgFiliacaoMae?: string;
@@ -115,6 +227,11 @@ export interface Student {
     dataFim: string;
     valorBolsa?: string | number | null;
     ativo: boolean;
+    etapa?: EtapaContrato;
+    tipoVinculo?: TipoVinculo;
+    instituicaoId?: string;
+    empresaId?: string;
+    observacoesContratacao?: string;
   };
 }
 

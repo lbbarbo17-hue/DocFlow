@@ -16,6 +16,8 @@ import {
   StatusDocumento,
   SystemUser,
   UserProfileData,
+  SolicitacaoDocumentoItem,
+  FaseDocumentoContrato,
 } from '@/lib/types';
 import {
   CURRENT_STUDENT,
@@ -35,7 +37,10 @@ import {
   turmasApi,
   instituicoesApi,
   empresasApi,
+  solicitacoesApi,
   authApi,
+  getAuthToken,
+  ApiError,
   AlunoResponse,
   DocumentoResponse,
   ContratoResponse,
@@ -44,6 +49,19 @@ import {
   AuditLogBackendResponse,
   AuthUserResponse,
 } from '@/lib/api';
+import {
+  computeStudentCompliance,
+  createDefaultStudentDocuments,
+} from '@/domains/documentos/domain/compliance';
+import { toBackendTipoDocumento } from '@/domains/documentos/domain/documentMapping';
+import {
+  canStudentUploadDocument,
+  computeSituacaoEntrega,
+  computeSituacaoPrazo,
+  mapSolicitacaoResponseToItem,
+} from '@/domains/solicitacoes/domain/solicitacaoRules';
+
+export { computeStudentCompliance, createDefaultStudentDocuments };
 
 export function mapBackendAuditLogToItem(b: AuditLogBackendResponse): AuditLog {
   const detalhesObj = ((b.detalhes as Record<string, unknown>) || {});
@@ -70,97 +88,6 @@ export function mapBackendAuditLogToItem(b: AuditLogBackendResponse): AuditLog {
   };
 }
 
-export function createDefaultStudentDocuments(
-  alunoId: string,
-  cpf: string,
-  tipoVinculo: TipoVinculo = 'APRENDIZ'
-): DocumentItem[] {
-  const baseDocs: DocumentItem[] = [
-    {
-      id: `doc-rg-${alunoId}`,
-      tipo: 'RG',
-      nomeExibicao: 'Carteira de Identidade (RG)',
-      descricao: 'Frente e verso nítidos com foto visível e órgão expedidor legível.',
-      obrigatorio: true,
-      status: 'PENDENTE',
-      conteudoSensivelSimulado: {
-        cpfNumero: cpf,
-      },
-    },
-    {
-      id: `doc-cpf-${alunoId}`,
-      tipo: 'CPF',
-      nomeExibicao: 'Comprovante de Inscrição no CPF',
-      descricao: 'Comprovante oficial da Receita Federal com QR Code ou cartão com CPF regular.',
-      obrigatorio: true,
-      status: 'PENDENTE',
-      conteudoSensivelSimulado: {
-        cpfNumero: cpf,
-      },
-    },
-    {
-      id: `doc-res-${alunoId}`,
-      tipo: 'COMPROVANTE_RESIDENCIA',
-      nomeExibicao: 'Comprovante de Residência Atualizado',
-      descricao: 'Conta de consumo (água, luz, gás ou internet) emitida nos últimos 90 dias.',
-      obrigatorio: true,
-      status: 'PENDENTE',
-    },
-  ];
-
-  if (tipoVinculo === 'ESTAGIARIO') {
-    return [
-      ...baseDocs,
-      {
-        id: `doc-mat-${alunoId}`,
-        tipo: 'COMPROVANTE_MATRICULA',
-        nomeExibicao: 'Declaração de Matrícula',
-        descricao: 'Declaração semestral oficial da instituição de ensino com período letivo atual.',
-        obrigatorio: true,
-        recorrente: true,
-        status: 'PENDENTE',
-      },
-      {
-        id: `doc-tce-${alunoId}`,
-        tipo: 'CONTRATO_TCE',
-        nomeExibicao: 'Termo de Compromisso de Estágio (TCE)',
-        descricao: 'Termo assinado com vigência, supervisor e dados da empresa e instituição de ensino.',
-        obrigatorio: true,
-        status: 'PENDENTE',
-      },
-      {
-        id: `doc-seg-${alunoId}`,
-        tipo: 'APOLICE_SEGURO',
-        nomeExibicao: 'Apólice de Seguro',
-        descricao: 'Apólice vigente de seguro contra acidentes pessoais para cobertura do estágio.',
-        obrigatorio: true,
-        status: 'PENDENTE',
-      },
-    ];
-  }
-
-  return [
-    ...baseDocs,
-    {
-      id: `doc-mat-${alunoId}`,
-      tipo: 'COMPROVANTE_MATRICULA',
-      nomeExibicao: 'Frequência Escolar',
-      descricao: 'Comprovante de frequência escolar regular emitido pela instituição de ensino.',
-      obrigatorio: true,
-      recorrente: true,
-      status: 'PENDENTE',
-    },
-    {
-      id: `doc-tce-${alunoId}`,
-      tipo: 'CONTRATO_TCE',
-      nomeExibicao: 'Contrato de Aprendizagem (CTPS)',
-      descricao: 'Contrato de aprendizagem profissional e registro em Carteira de Trabalho (CTPS).',
-      obrigatorio: true,
-      status: 'PENDENTE',
-    },
-  ];
-}
-
 export function mapAlunoResponseToStudent(
   aluno: AlunoResponse,
   backendDocs: DocumentoResponse[] = [],
@@ -179,6 +106,11 @@ export function mapAlunoResponseToStudent(
         dataFim: alunoContrato.data_fim,
         valorBolsa: alunoContrato.valor_bolsa,
         ativo: alunoContrato.ativo,
+        etapa: alunoContrato.etapa,
+        tipoVinculo: alunoContrato.tipo_vinculo || tipoVinculo,
+        instituicaoId: alunoContrato.instituicao_id || aluno.instituicao_id || undefined,
+        empresaId: alunoContrato.empresa_id || aluno.empresa_id || undefined,
+        observacoesContratacao: alunoContrato.observacoes_contratacao || undefined,
       }
     : undefined;
   const defaultDocs = createDefaultStudentDocuments(aluno.id, aluno.cpf, tipoVinculo);
@@ -212,25 +144,22 @@ export function mapAlunoResponseToStudent(
         dataEnvio: matched.created_at,
         tamanhoBytes: matched.tamanho_bytes,
         mimeType: matched.mime_type,
+        faseContrato: matched.fase_contrato || 'CONTRATACAO',
+        solicitacaoId: matched.solicitacao_id || undefined,
+        contratoId: matched.contrato_id || undefined,
       };
     }
     return doc;
   });
 
-  const essentialDocs = mergedDocs.filter((d) => d.obrigatorio);
-  const approvedCount = essentialDocs.filter((d) => d.status === 'APROVADO').length;
-  const inReviewCount = essentialDocs.filter((d) => d.status === 'EM_ANALISE').length;
-  const percentual =
-    essentialDocs.length > 0
-      ? Math.round(((approvedCount + inReviewCount) / essentialDocs.length) * 100)
-      : 0;
+  const compliance = computeStudentCompliance(mergedDocs);
 
   const matchedInst = instituicoesList.find((i) => i.id === aluno.instituicao_id);
   const matchedEmp = empresasList.find((e) => e.id === aluno.empresa_id);
   const matchedTurma = turmasList.find((t) => t.id === aluno.turma_id);
 
-  const empresaNome = matchedEmp?.razaoSocial || 'TechCorp Soluções Digitais S.A.';
-  const instituicaoNome = matchedInst?.razaoSocial || 'ETEC Politécnica de São Paulo';
+  const empresaNome = matchedEmp?.razaoSocial || 'Empresa não vinculada';
+  const instituicaoNome = matchedInst?.razaoSocial || 'Instituição não vinculada';
 
   const docsWithContractInfo = mergedDocs.map((d) => {
     if (d.tipo === 'CONTRATO_TCE') {
@@ -287,9 +216,9 @@ export function mapAlunoResponseToStudent(
     instituicaoId: aluno.instituicao_id || undefined,
     dadosAprendiz,
     dadosEstagiario,
-    percentualConformidade: percentual,
-    nivelRisco: percentual === 100 ? 'BAIXO' : percentual >= 60 ? 'MEDIO' : 'CRITICO',
-    statusGeral: percentual === 100 ? 'REGULAR' : 'PENDENTE',
+    percentualConformidade: compliance.percentualConformidade,
+    nivelRisco: compliance.nivelRisco,
+    statusGeral: compliance.statusGeral,
     documentos: docsWithContractInfo,
     contratoAtivo: contratoAtivoObj,
     avatarUrl: aluno.avatar_path || undefined,
@@ -308,6 +237,24 @@ interface AppContextType {
   instituicoes: Instituicao[];
   systemUsers: SystemUser[];
   auditLogs: AuditLog[];
+  solicitacoes: SolicitacaoDocumentoItem[];
+  createSolicitacoes: (payload: {
+    alunoId?: string;
+    turmaId?: string;
+    tipoVinculo?: TipoVinculo;
+    contratoId?: string;
+    tipoDocumento: string;
+    faseContrato: FaseDocumentoContrato;
+    titulo: string;
+    descricao?: string;
+    prazoLimite: string;
+  }) => Promise<SolicitacaoDocumentoItem[]>;
+  updateSolicitacaoPrazo: (
+    solicitacaoId: string,
+    prazoLimite: string,
+    motivo?: string
+  ) => Promise<void>;
+  cancelSolicitacao: (solicitacaoId: string, motivo?: string) => Promise<void>;
   activeInstitution: string;
   setActiveInstitution: (institution: string) => void;
   superAdminInstitutionFilter: string;
@@ -332,8 +279,20 @@ interface AppContextType {
   updateCurrentUserPassword: (currentPass: string, newPass: string) => Promise<boolean>;
   toastMessage: { title: string; desc: string; type: 'success' | 'error' | 'info' } | null;
   setToastMessage: (msg: { title: string; desc: string; type: 'success' | 'error' | 'info' } | null) => void;
-  uploadStudentDocument: (docId: string, file: File) => Promise<boolean>;
-  addNewDocumentToStudent: (newDoc: Omit<DocumentItem, 'id'>, file: File) => Promise<boolean>;
+  uploadStudentDocument: (
+    docId: string,
+    file: File,
+    options?: {
+      solicitacaoId?: string;
+      faseContrato?: FaseDocumentoContrato;
+      contratoId?: string;
+    }
+  ) => Promise<boolean>;
+  addNewDocumentToStudent: (
+    newDoc: Omit<DocumentItem, 'id'>,
+    file: File,
+    options?: { solicitacaoId?: string }
+  ) => Promise<boolean>;
   evaluateDocument: (
     studentId: string,
     docId: string,
@@ -391,6 +350,7 @@ interface AppContextType {
   }) => Student;
   selectStudent: (studentId: string) => void;
   setStudentDirect: (s: Student) => void;
+  setSolicitacoesDirect: (items: SolicitacaoDocumentoItem[]) => void;
   setSystemUsers: React.Dispatch<React.SetStateAction<SystemUser[]>>;
   setActiveCoordinatorUserId: (id: string | null) => void;
   logout: () => void;
@@ -403,7 +363,7 @@ interface AppContextType {
       matricula?: string;
       tipoVinculo?: TipoVinculo;
       empresa?: string;
-      empresaId?: string;
+      empresaId?: string | null;
       instituicao?: string;
       instituicaoId?: string;
       dataAdmissao?: string;
@@ -418,6 +378,7 @@ interface AppContextType {
       };
     }
   ) => Promise<void>;
+  syncStudentContrato: (contrato: ContratoResponse) => void;
   removeStudent: (studentId: string) => Promise<void>;
 }
 
@@ -439,6 +400,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCurrentRoleState(role);
     if (typeof window !== 'undefined') {
       localStorage.setItem('docflow_user_role', role);
+      localStorage.setItem('docflow_current_role', role);
     }
   };
 
@@ -448,9 +410,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem('docflow_tenant_id');
       localStorage.removeItem('docflow_current_user');
       localStorage.removeItem('docflow_user_role');
+      localStorage.removeItem('docflow_current_role');
       localStorage.removeItem('docflow_current_student_id');
       localStorage.removeItem('docflow_student_data');
+      localStorage.removeItem('docflow_active_coord_id');
+      localStorage.removeItem('docflow_active_institution');
     }
+    setActiveCoordinatorUserId(null);
+    setStudent(CURRENT_STUDENT);
     setCurrentRoleState('ESTUDANTE');
   };
   const [student, setStudent] = useState<Student>(() => {
@@ -475,6 +442,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [instituicoes, setInstituicoes] = useState<Instituicao[]>(INITIAL_INSTITUICOES);
   const [systemUsers, setSystemUsers] = useState<SystemUser[]>(INITIAL_SYSTEM_USERS);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(INITIAL_AUDIT_LOGS);
+  const [solicitacoes, setSolicitacoes] = useState<SolicitacaoDocumentoItem[]>([]);
   const [isLgpdRedactionActive, setIsLgpdRedactionActive] = useState<boolean>(false);
   const [theme, setThemeState] = useState<'light' | 'dark'>('light');
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
@@ -491,8 +459,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let isCancelled = false;
 
     async function syncBackendData() {
+      if (!getAuthToken()) return;
       try {
-        const [alunosData, docsData, contratosData, auditData, turmasData, usersData, instData, empData] = await Promise.all([
+        const [alunosData, docsData, contratosData, auditData, turmasData, usersData, instData, empData, solicitacoesRes] = await Promise.all([
           alunosApi.list().catch(() => []),
           documentosApi.listAll().catch(() => []),
           contratosApi.list().catch(() => []),
@@ -501,9 +470,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           authApi.listUsers().catch(() => []),
           instituicoesApi.list().catch(() => []),
           empresasApi.list().catch(() => []),
+          solicitacoesApi
+            .list()
+            .then((data) => ({ ok: true as const, data }))
+            .catch(() => ({ ok: false as const, data: [] })),
         ]);
 
         if (isCancelled) return;
+
+        if (solicitacoesRes.ok) {
+          setSolicitacoes(solicitacoesRes.data.map(mapSolicitacaoResponseToItem));
+        }
 
         let mergedInsts: Instituicao[] = INITIAL_INSTITUICOES;
         if (instData && instData.length > 0) {
@@ -553,7 +530,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (usersData && usersData.length > 0) {
-          const mappedUsers: SystemUser[] = usersData.map((u: AuthUserResponse) => {
+          const mappedUsers: SystemUser[] = usersData
+            .filter((u: AuthUserResponse) => u.perfil !== 'ESTUDANTE')
+            .map((u: AuthUserResponse) => {
             const instObj = mergedInsts.find((i) => i.id === u.instituicao_id);
             const empObj = mergedEmps.find((e) => e.id === u.empresa_id);
             const isEmpresaCoord = Boolean(u.empresa_id) || (u.perfil === 'RH' && !u.instituicao_id);
@@ -718,7 +697,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       isCancelled = true;
     };
-  }, [currentRole]);
+  }, [currentRole, activeCoordinatorUserId]);
 
   const availableInstitutions = useMemo(() => {
     const set = new Set<string>();
@@ -767,14 +746,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return rawStudentsList.filter((s) => s.instituicao === superAdminInstitutionFilter);
     }
-    if (currentCoordinatorUser.affiliationType === 'EMPRESA' && currentCoordinatorUser.empresa) {
+    if (currentCoordinatorUser.affiliationType === 'EMPRESA' && (currentCoordinatorUser.empresa || currentCoordinatorUser.empresaId)) {
       return rawStudentsList.filter(
         (s) =>
-          s.empresa === currentCoordinatorUser.empresa ||
-          (currentCoordinatorUser.empresaId && s.empresaId === currentCoordinatorUser.empresaId)
+          (currentCoordinatorUser.empresaId && s.empresaId === currentCoordinatorUser.empresaId) ||
+          (currentCoordinatorUser.empresa && s.empresa === currentCoordinatorUser.empresa)
       );
     }
-    return rawStudentsList.filter((s) => s.instituicao === activeInstitution);
+    return rawStudentsList.filter(
+      (s) =>
+        (currentCoordinatorUser.instituicaoId && s.instituicaoId === currentCoordinatorUser.instituicaoId) ||
+        s.instituicao === activeInstitution
+    );
   }, [rawStudentsList, currentRole, superAdminInstitutionFilter, activeInstitution, currentCoordinatorUser]);
 
   const turmas = useMemo(() => {
@@ -880,7 +863,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setInstituicoes(parsed);
         }
       }
-      const savedRole = localStorage.getItem('docflow_current_role') as UserRole | null;
+      const savedSolicitacoes = localStorage.getItem('docflow_solicitacoes');
+      if (savedSolicitacoes) {
+        const parsed = JSON.parse(savedSolicitacoes);
+        if (Array.isArray(parsed)) {
+          setSolicitacoes(parsed);
+        }
+      }
+      const savedRole = (localStorage.getItem('docflow_user_role') ||
+        localStorage.getItem('docflow_current_role')) as UserRole | null;
       if (savedRole && ['SUPERADMIN', 'COORDENADOR', 'ESTUDANTE'].includes(savedRole)) {
         setCurrentRole(savedRole);
       }
@@ -932,6 +923,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('docflow_instituicoes', JSON.stringify(instituicoes));
     } catch {}
   }, [instituicoes]);
+
+  useEffect(() => {
+    if (!isHydratedRef.current) return;
+    try {
+      localStorage.setItem('docflow_solicitacoes', JSON.stringify(solicitacoes));
+    } catch {}
+  }, [solicitacoes]);
 
   useEffect(() => {
     if (!isHydratedRef.current) return;
@@ -992,7 +990,208 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   };
 
-  const uploadStudentDocument = async (docId: string, file: File): Promise<boolean> => {
+  const createSolicitacoes = async (payload: {
+    alunoId?: string;
+    turmaId?: string;
+    tipoVinculo?: TipoVinculo;
+    contratoId?: string;
+    tipoDocumento: string;
+    faseContrato: FaseDocumentoContrato;
+    titulo: string;
+    descricao?: string;
+    prazoLimite: string;
+  }): Promise<SolicitacaoDocumentoItem[]> => {
+    const token = getAuthToken();
+    try {
+      const created = await solicitacoesApi.create({
+        aluno_id: payload.alunoId,
+        turma_id: payload.turmaId,
+        tipo_vinculo: payload.tipoVinculo,
+        contrato_id: payload.contratoId,
+        tipo_documento: toBackendTipoDocumento(
+          payload.tipoDocumento,
+          payload.tipoVinculo || 'APRENDIZ'
+        ),
+        fase_contrato: payload.faseContrato,
+        titulo: payload.titulo,
+        descricao: payload.descricao,
+        prazo_limite: payload.prazoLimite,
+      });
+      const mapped = created.map(mapSolicitacaoResponseToItem);
+      setSolicitacoes((prev) => [...mapped, ...prev]);
+      return mapped;
+    } catch (err) {
+      if (err instanceof ApiError || token) {
+        throw err;
+      }
+      const targetStudents = studentsList.filter((s) => {
+        if (payload.alunoId && s.id !== payload.alunoId) return false;
+        if (payload.turmaId && s.turmaId !== payload.turmaId) return false;
+        if (payload.tipoVinculo && s.tipoVinculo !== payload.tipoVinculo) return false;
+        return true;
+      });
+      if (targetStudents.length === 0) {
+        throw new Error('Nenhum estudante encontrado para os filtros selecionados.');
+      }
+      const offlineItems: SolicitacaoDocumentoItem[] = targetStudents.map((s) => ({
+        id: `sol-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        alunoId: s.id,
+        contratoId: payload.contratoId || s.contratoAtivo?.id,
+        criadoPorNome: currentCoordinatorUser.nome,
+        tipoDocumento: payload.tipoDocumento,
+        faseContrato: payload.faseContrato,
+        titulo: payload.titulo,
+        descricao: payload.descricao,
+        prazoLimite: payload.prazoLimite,
+        status: 'PENDENTE',
+        situacaoPrazo: computeSituacaoPrazo('PENDENTE', payload.prazoLimite),
+        podeEnviar: true,
+        historicoPrazos: [
+          {
+            evento: 'SOLICITACAO_CRIADA',
+            prazo_limite: payload.prazoLimite,
+            ator: currentCoordinatorUser.nome,
+            detalhe: `Solicitado item '${payload.titulo}'.`,
+            registrado_em: new Date().toISOString(),
+          },
+        ],
+      }));
+      setSolicitacoes((prev) => [...offlineItems, ...prev]);
+      return offlineItems;
+    }
+  };
+
+  const updateSolicitacaoPrazo = async (
+    solicitacaoId: string,
+    prazoLimite: string,
+    motivo?: string
+  ): Promise<void> => {
+    const token = getAuthToken();
+    try {
+      const updated = await solicitacoesApi.updatePrazo(solicitacaoId, {
+        prazo_limite: prazoLimite,
+        motivo,
+      });
+      const mapped = mapSolicitacaoResponseToItem(updated);
+      setSolicitacoes((prev) => prev.map((s) => (s.id === solicitacaoId ? mapped : s)));
+    } catch (err) {
+      if (err instanceof ApiError || token) {
+        throw err;
+      }
+      setSolicitacoes((prev) =>
+        prev.map((s) => {
+          if (s.id !== solicitacaoId) return s;
+          const situacaoEntrega = s.enviadoEm
+            ? computeSituacaoEntrega(s.enviadoEm, prazoLimite)
+            : s.situacaoEntrega;
+          return {
+            ...s,
+            prazoLimite,
+            situacaoPrazo: computeSituacaoPrazo(s.status, prazoLimite),
+            situacaoEntrega,
+            entregueEmAtraso:
+              situacaoEntrega !== undefined ? situacaoEntrega === 'EM_ATRASO' : s.entregueEmAtraso,
+            historicoPrazos: [
+              ...s.historicoPrazos,
+              {
+                evento: 'PRAZO_ATUALIZADO',
+                prazo_limite: prazoLimite,
+                ator: currentCoordinatorUser.nome,
+                detalhe: motivo || `Novo prazo definido para ${prazoLimite}.`,
+                registrado_em: new Date().toISOString(),
+              },
+            ],
+          };
+        })
+      );
+    }
+  };
+
+  const cancelSolicitacao = async (solicitacaoId: string, motivo?: string): Promise<void> => {
+    const token = getAuthToken();
+    try {
+      const updated = await solicitacoesApi.cancel(solicitacaoId, { motivo });
+      const mapped = mapSolicitacaoResponseToItem(updated);
+      setSolicitacoes((prev) => prev.map((s) => (s.id === solicitacaoId ? mapped : s)));
+    } catch (err) {
+      if (err instanceof ApiError || token) {
+        throw err;
+      }
+      setSolicitacoes((prev) =>
+        prev.map((s) =>
+          s.id === solicitacaoId
+            ? {
+                ...s,
+                status: 'CANCELADO',
+                situacaoPrazo: 'CANCELADO',
+                podeEnviar: false,
+                historicoPrazos: [
+                  ...s.historicoPrazos,
+                  {
+                    evento: 'SOLICITACAO_CANCELADA',
+                    prazo_limite: s.prazoLimite,
+                    ator: currentCoordinatorUser.nome,
+                    detalhe: motivo || 'Solicitação cancelada pela coordenação.',
+                    registrado_em: new Date().toISOString(),
+                  },
+                ],
+              }
+            : s
+        )
+      );
+    }
+  };
+
+  const persistUploadedDocument = async (
+    file: File,
+    tipoDoc: DocumentItem['tipo'] | string,
+    fallbackId: string,
+    options?: {
+      solicitacaoId?: string;
+      faseContrato?: FaseDocumentoContrato;
+      contratoId?: string;
+    }
+  ): Promise<{ ok: boolean; docId: string }> => {
+    const token = getAuthToken();
+    if (!student.id || !token) {
+      return { ok: true, docId: fallbackId };
+    }
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('aluno_id', student.id);
+      formData.append('tipo', toBackendTipoDocumento(tipoDoc, student.tipoVinculo));
+      if (options?.solicitacaoId) {
+        formData.append('solicitacao_id', options.solicitacaoId);
+      }
+      if (options?.contratoId || student.contratoAtivo?.id) {
+        formData.append('contrato_id', options?.contratoId || student.contratoAtivo!.id);
+      }
+      if (options?.faseContrato) {
+        formData.append('fase_contrato', options.faseContrato);
+      }
+
+      const novoDocBackend = await documentosApi.upload(formData);
+      return { ok: true, docId: novoDocBackend?.id || fallbackId };
+    } catch (err) {
+      setToastMessage({
+        title: 'Falha no Envio do Documento',
+        desc: err instanceof Error ? err.message : 'Não foi possível persistir o arquivo no servidor.',
+        type: 'error',
+      });
+      return { ok: false, docId: fallbackId };
+    }
+  };
+
+  const uploadStudentDocument = async (
+    docId: string,
+    file: File,
+    options?: {
+      solicitacaoId?: string;
+      faseContrato?: FaseDocumentoContrato;
+      contratoId?: string;
+    }
+  ): Promise<boolean> => {
     if (file.size > 10 * 1024 * 1024) {
       setToastMessage({
         title: 'Bloqueio de Segurança (Payload Limit)',
@@ -1014,30 +1213,81 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
 
+    const targetDoc = student.documentos.find((d) => d.id === docId);
+    const permission = targetDoc
+      ? canStudentUploadDocument(targetDoc, student.id, student.tipoVinculo, solicitacoes)
+      : { allowed: Boolean(options?.solicitacaoId), reason: 'Envio avulso bloqueado: solicite ao coordenador uma solicitação com prazo.' };
+
+    const matchedSolicitacao =
+      (options?.solicitacaoId
+        ? solicitacoes.find((s) => s.id === options.solicitacaoId)
+        : undefined) || permission.solicitacao;
+
+    if (currentRole === 'ESTUDANTE' && !permission.allowed && !matchedSolicitacao?.podeEnviar) {
+      setToastMessage({
+        title: 'Envio Avulso Bloqueado',
+        desc:
+          permission.reason ||
+          'O envio depende de uma solicitação ativa com prazo criada pelo coordenador ou de uma recusa aberta para reenvio.',
+        type: 'error',
+      });
+      return false;
+    }
+
     const sha256 = await computeSHA256(file);
     const ext = file.name.split('.').pop() || 'pdf';
     const storageUuid = generateStorageUUID(ext);
 
-    const targetDoc = student.documentos.find((d) => d.id === docId);
-    let backendDocId = docId;
-
-    if (student.id) {
-      try {
-        let tipoEnvio = targetDoc?.tipo || 'OUTROS';
-        if (tipoEnvio === 'CONTRATO_TCE') {
-          tipoEnvio = student.tipoVinculo === 'APRENDIZ' ? 'CONTRATO_APRENDIZAGEM' : 'TERMO_COMPROMISSO_ESTAGIO';
-        }
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('aluno_id', student.id);
-        formData.append('tipo', tipoEnvio);
-
-        const novoDocBackend = await documentosApi.upload(formData);
-        if (novoDocBackend && novoDocBackend.id) {
-          backendDocId = novoDocBackend.id;
-        }
-      } catch {
+    const resolvedSolicitacaoId = options?.solicitacaoId || matchedSolicitacao?.id;
+    const resolvedFase =
+      options?.faseContrato || matchedSolicitacao?.faseContrato || targetDoc?.faseContrato;
+    const uploadResult = await persistUploadedDocument(
+      file,
+      targetDoc?.tipo || matchedSolicitacao?.tipoDocumento || 'OUTROS',
+      docId,
+      {
+        solicitacaoId: resolvedSolicitacaoId,
+        faseContrato: resolvedFase,
+        contratoId: options?.contratoId || matchedSolicitacao?.contratoId,
       }
+    );
+    if (!uploadResult.ok) {
+      return false;
+    }
+    const backendDocId = uploadResult.docId;
+
+    if (resolvedSolicitacaoId) {
+      const enviadoEm = new Date().toISOString();
+      setSolicitacoes((prev) =>
+        prev.map((s) => {
+          if (s.id !== resolvedSolicitacaoId) return s;
+          const situacaoEntrega = computeSituacaoEntrega(enviadoEm, s.prazoLimite) || 'NO_PRAZO';
+          const entregueEmAtraso = situacaoEntrega === 'EM_ATRASO';
+          return {
+            ...s,
+            status: 'ENVIADO',
+            situacaoPrazo: 'ENVIADO',
+            podeEnviar: false,
+            documentoId: backendDocId,
+            enviadoEm,
+            entregueEmAtraso,
+            situacaoEntrega,
+            justificativaRecusa: undefined,
+            historicoPrazos: [
+              ...s.historicoPrazos,
+              {
+                evento: 'DOCUMENTO_ENVIADO',
+                prazo_limite: s.prazoLimite,
+                ator: student.nome,
+                situacao_entrega: situacaoEntrega,
+                enviado_em: enviadoEm,
+                detalhe: `Arquivo '${file.name}' enviado ${entregueEmAtraso ? 'em atraso' : 'no prazo'} para análise.`,
+                registrado_em: enviadoEm,
+              },
+            ],
+          };
+        })
+      );
     }
 
     const updateDocs = (docs: DocumentItem[]): DocumentItem[] => {
@@ -1071,18 +1321,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     const updatedDocuments = updateDocs(student.documentos);
-    const essentialDocs = updatedDocuments.filter((d) => d.obrigatorio);
-    const approvedOrReview = essentialDocs.filter(
-      (d) => d.status === 'APROVADO' || d.status === 'EM_ANALISE'
-    ).length;
-    const newPercent = essentialDocs.length > 0 ? Math.round((approvedOrReview / essentialDocs.length) * 100) : 100;
+    const compliance = computeStudentCompliance(updatedDocuments);
 
     const updatedStudent: Student = {
       ...student,
       documentos: updatedDocuments,
-      percentualConformidade: newPercent,
-      statusGeral: newPercent === 100 ? 'REGULAR' : 'PENDENTE',
-      nivelRisco: newPercent === 100 ? 'BAIXO' : newPercent >= 60 ? 'MEDIO' : 'CRITICO',
+      percentualConformidade: compliance.percentualConformidade,
+      statusGeral: compliance.statusGeral,
+      nivelRisco: compliance.nivelRisco,
     };
 
     setStudent(updatedStudent);
@@ -1118,7 +1364,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addNewDocumentToStudent = async (
     newDocData: Omit<DocumentItem, 'id'>,
-    file: File
+    file: File,
+    options?: { solicitacaoId?: string }
   ): Promise<boolean> => {
     if (file.size > 10 * 1024 * 1024) {
       setToastMessage({
@@ -1129,22 +1376,75 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
 
+    const matchedSolicitacao = options?.solicitacaoId
+      ? solicitacoes.find((s) => s.id === options.solicitacaoId)
+      : solicitacoes.find(
+          (s) =>
+            s.alunoId === student.id &&
+            s.podeEnviar &&
+            toBackendTipoDocumento(s.tipoDocumento, student.tipoVinculo) ===
+              toBackendTipoDocumento(newDocData.tipo, student.tipoVinculo)
+        );
+
+    if (currentRole === 'ESTUDANTE' && !matchedSolicitacao) {
+      setToastMessage({
+        title: 'Envio Avulso Bloqueado',
+        desc: 'O envio de documentos exige uma solicitação ativa com prazo criada pelo coordenador.',
+        type: 'error',
+      });
+      return false;
+    }
+
     const sha256 = await computeSHA256(file);
     const ext = file.name.split('.').pop() || 'pdf';
     const storageUuid = generateStorageUUID(ext);
-    let newDocId = `doc-${Date.now()}`;
+    const uploadResult = await persistUploadedDocument(
+      file,
+      newDocData.tipo || 'OUTROS',
+      `doc-${Date.now()}`,
+      {
+        solicitacaoId: matchedSolicitacao?.id,
+        faseContrato: newDocData.faseContrato || matchedSolicitacao?.faseContrato,
+        contratoId: newDocData.contratoId || matchedSolicitacao?.contratoId,
+      }
+    );
+    if (!uploadResult.ok) {
+      return false;
+    }
+    const newDocId = uploadResult.docId;
 
-    if (student.id) {
-      try {
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('aluno_id', student.id);
-        formData.append('tipo', newDocData.tipo || 'OUTROS');
-        const novoDocBackend = await documentosApi.upload(formData);
-        if (novoDocBackend && novoDocBackend.id) {
-          newDocId = novoDocBackend.id;
-        }
-      } catch {}
+    if (matchedSolicitacao) {
+      const enviadoEm = new Date().toISOString();
+      setSolicitacoes((prev) =>
+        prev.map((s) => {
+          if (s.id !== matchedSolicitacao.id) return s;
+          const situacaoEntrega = computeSituacaoEntrega(enviadoEm, s.prazoLimite) || 'NO_PRAZO';
+          const entregueEmAtraso = situacaoEntrega === 'EM_ATRASO';
+          return {
+            ...s,
+            status: 'ENVIADO',
+            situacaoPrazo: 'ENVIADO',
+            podeEnviar: false,
+            documentoId: newDocId,
+            enviadoEm,
+            entregueEmAtraso,
+            situacaoEntrega,
+            justificativaRecusa: undefined,
+            historicoPrazos: [
+              ...s.historicoPrazos,
+              {
+                evento: 'DOCUMENTO_ENVIADO',
+                prazo_limite: s.prazoLimite,
+                ator: student.nome,
+                situacao_entrega: situacaoEntrega,
+                enviado_em: enviadoEm,
+                detalhe: `Arquivo '${file.name}' enviado ${entregueEmAtraso ? 'em atraso' : 'no prazo'} para análise.`,
+                registrado_em: enviadoEm,
+              },
+            ],
+          };
+        })
+      );
     }
 
     const createdDoc: DocumentItem = {
@@ -1161,18 +1461,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     const updatedDocs = [...student.documentos, createdDoc];
-    const essentialDocs = updatedDocs.filter((d) => d.obrigatorio);
-    const approvedOrReview = essentialDocs.filter(
-      (d) => d.status === 'APROVADO' || d.status === 'EM_ANALISE'
-    ).length;
-    const newPercent = essentialDocs.length > 0 ? Math.round((approvedOrReview / essentialDocs.length) * 100) : 100;
+    const compliance = computeStudentCompliance(updatedDocs);
 
     const updatedStudent: Student = {
       ...student,
       documentos: updatedDocs,
-      percentualConformidade: newPercent,
-      statusGeral: newPercent === 100 ? 'REGULAR' : 'PENDENTE',
-      nivelRisco: newPercent === 100 ? 'BAIXO' : newPercent >= 60 ? 'MEDIO' : 'CRITICO',
+      percentualConformidade: compliance.percentualConformidade,
+      statusGeral: compliance.statusGeral,
+      nivelRisco: compliance.nivelRisco,
     };
 
     setStudent(updatedStudent);
@@ -1209,14 +1505,76 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     newStatus: 'APROVADO' | 'RECUSADO',
     justificativa?: string
   ) => {
-    if (docId && !docId.startsWith('doc-')) {
+    const justificativaLimpa = justificativa?.trim();
+    if (newStatus === 'RECUSADO' && !justificativaLimpa) {
+      setToastMessage({
+        title: 'Justificativa Obrigatória',
+        desc: 'Informe o motivo da recusa antes de registrar o parecer.',
+        type: 'error',
+      });
+      return;
+    }
+
+    if (docId && !docId.startsWith('doc-') && getAuthToken()) {
       documentosApi
         .validate(docId, {
           status: newStatus,
-          justificativa_recusa: newStatus === 'RECUSADO' ? justificativa : undefined,
+          justificativa_recusa: newStatus === 'RECUSADO' ? justificativaLimpa : undefined,
         })
-        .catch(() => {});
+        .then(() => solicitacoesApi.list())
+        .then((list) => setSolicitacoes(list.map(mapSolicitacaoResponseToItem)))
+        .catch((err) => {
+          if (err instanceof ApiError) {
+            setToastMessage({
+              title: 'Erro ao validar documento',
+              desc: err.message,
+              type: 'error',
+            });
+          }
+        });
     }
+
+    setSolicitacoes((prev) =>
+      prev.map((s) => {
+        if (s.documentoId !== docId) return s;
+        if (newStatus === 'APROVADO') {
+          return {
+            ...s,
+            status: 'CONCLUIDO',
+            situacaoPrazo: 'CONCLUIDO',
+            podeEnviar: false,
+            justificativaRecusa: undefined,
+            historicoPrazos: [
+              ...s.historicoPrazos,
+              {
+                evento: 'SOLICITACAO_CONCLUIDA',
+                prazo_limite: s.prazoLimite,
+                ator: currentCoordinatorUser.nome,
+                detalhe: 'Documento aprovado pela coordenação.',
+                registrado_em: new Date().toISOString(),
+              },
+            ],
+          };
+        }
+        return {
+          ...s,
+          status: 'RECUSADO',
+          situacaoPrazo: 'RECUSADO_REENVIO',
+          podeEnviar: true,
+          justificativaRecusa: justificativaLimpa,
+          historicoPrazos: [
+            ...s.historicoPrazos,
+            {
+              evento: 'DOCUMENTO_RECUSADO_REENVIO',
+              prazo_limite: s.prazoLimite,
+              ator: currentCoordinatorUser.nome,
+              detalhe: `Recusado com justificativa: ${justificativaLimpa}`,
+              registrado_em: new Date().toISOString(),
+            },
+          ],
+        };
+      })
+    );
 
     setRawStudentsList((prev) =>
       prev.map((s) => {
@@ -1226,7 +1584,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               return {
                 ...d,
                 status: newStatus,
-                justificativaRecusa: newStatus === 'RECUSADO' ? justificativa : undefined,
+                justificativaRecusa: newStatus === 'RECUSADO' ? justificativaLimpa : undefined,
                 aprovadoPor:
                   currentRole === 'COORDENADOR'
                     ? `${currentCoordinatorUser.nome} (${activeInstitution})`
@@ -1237,19 +1595,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             return d;
           });
 
-          const essentialDocs = updatedDocs.filter((d) => d.obrigatorio);
-          const approvedCount = essentialDocs.filter((d) => d.status === 'APROVADO').length;
-          const newPercent = essentialDocs.length > 0 ? Math.round((approvedCount / essentialDocs.length) * 100) : 100;
-          const hasCritico = essentialDocs.some(
-            (d) => d.status === 'EXPIRADO' || d.status === 'RECUSADO'
-          );
+          const compliance = computeStudentCompliance(updatedDocs);
 
           const updatedStudentObj: Student = {
             ...s,
             documentos: updatedDocs,
-            percentualConformidade: newPercent,
-            nivelRisco: hasCritico ? 'CRITICO' : newPercent === 100 ? 'BAIXO' : 'MEDIO',
-            statusGeral: hasCritico ? 'ALERTA_CRITICO' : newPercent === 100 ? 'REGULAR' : 'PENDENTE',
+            percentualConformidade: compliance.percentualConformidade,
+            nivelRisco: compliance.nivelRisco,
+            statusGeral: compliance.statusGeral,
           };
 
           if (s.id === student.id) {
@@ -1633,7 +1986,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       matricula?: string;
       tipoVinculo?: TipoVinculo;
       empresa?: string;
-      empresaId?: string;
+      empresaId?: string | null;
       instituicao?: string;
       instituicaoId?: string;
       dataAdmissao?: string;
@@ -1656,7 +2009,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         matricula?: string;
         tipo_vinculo?: TipoVinculo;
         instituicao_id?: string;
-        empresa_id?: string;
+        empresa_id?: string | null;
         turma_id?: string;
         dados_aprendiz?: Record<string, string | undefined>;
         dados_estagiario?: Record<string, string | undefined>;
@@ -1687,7 +2040,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           semestre_atual: data.dadosEstagiario.semestreAtual,
         };
       }
-      await alunosApi.update(studentId, apiPayload).catch(() => {});
+      await alunosApi.update(studentId, apiPayload);
     }
 
     const currentStudentObj = rawStudentsList.find((s) => s.id === studentId);
@@ -1706,28 +2059,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             data_inicio: data.contrato.dataInicio,
             data_fim: data.contrato.dataFim,
             valor_bolsa: isNaN(valorNum as number) ? undefined : valorNum,
+            ...(data.empresaId !== undefined ? { empresa_id: data.empresaId } : {}),
           });
-        } catch {}
-      } else if (isUuid) {
-        try {
-          const prefixo = currentStudentObj.tipoVinculo === 'APRENDIZ' ? 'APREND' : 'TCE';
-          const novoContrato = await contratosApi.create({
-            aluno_id: studentId,
-            numero_contrato: `${prefixo}-2026-${(data.matricula || currentStudentObj.matricula).trim()}`,
-            data_inicio: data.contrato.dataInicio || data.dataAdmissao || new Date().toISOString().split('T')[0],
-            data_fim: data.contrato.dataFim || '2026-12-15',
-            valor_bolsa: isNaN(valorNum as number) ? 1650 : valorNum,
-          });
-          if (novoContrato?.id) {
-            currentStudentObj.contratoAtivo = {
-              id: novoContrato.id,
-              numeroContrato: novoContrato.numero_contrato,
-              dataInicio: novoContrato.data_inicio,
-              dataFim: novoContrato.data_fim,
-              valorBolsa: novoContrato.valor_bolsa,
-              ativo: novoContrato.ativo,
-            };
-          }
         } catch {}
       }
     }
@@ -1735,14 +2068,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setRawStudentsList((prev) => {
       const updated = prev.map((s) => {
         if (s.id !== studentId) return s;
+        const nextEmpresaId =
+          data.empresaId !== undefined ? (data.empresaId ?? undefined) : s.empresaId;
+        const nextEmpresaNome =
+          data.empresa !== undefined ? data.empresa : s.empresa;
+
         return {
           ...s,
           nome: data.nome ?? s.nome,
           email: data.email ?? s.email,
           matricula: data.matricula ?? s.matricula,
           tipoVinculo: data.tipoVinculo ?? s.tipoVinculo,
-          empresa: data.empresa ?? s.empresa,
-          empresaId: data.empresaId ?? s.empresaId,
+          empresa: nextEmpresaNome,
+          empresaId: nextEmpresaId,
           instituicao: data.instituicao ?? s.instituicao,
           instituicaoId: data.instituicaoId ?? s.instituicaoId,
           dataAdmissao: data.dataAdmissao ?? s.dataAdmissao,
@@ -1750,23 +2088,114 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           curso: data.curso ?? s.curso,
           dadosAprendiz: data.dadosAprendiz ?? s.dadosAprendiz,
           dadosEstagiario: data.dadosEstagiario ?? s.dadosEstagiario,
-          contratoAtivo: s.contratoAtivo ? {
-            ...s.contratoAtivo,
-            dataInicio: data.contrato?.dataInicio ?? s.contratoAtivo.dataInicio,
-            dataFim: data.contrato?.dataFim ?? s.contratoAtivo.dataFim,
-            valorBolsa: data.contrato?.valorBolsa !== undefined
-              ? (typeof data.contrato.valorBolsa === 'number'
-                  ? data.contrato.valorBolsa
-                  : parseFloat(String(data.contrato.valorBolsa).replace(',', '.')) || data.contrato.valorBolsa)
-              : s.contratoAtivo.valorBolsa,
-          } : (data.contrato ? {
-            id: `contrato-${Date.now()}`,
-            numeroContrato: `CTR-${Date.now()}`,
-            dataInicio: data.contrato.dataInicio || '',
-            dataFim: data.contrato.dataFim || '',
-            valorBolsa: data.contrato.valorBolsa || 0,
-            ativo: true,
-          } : undefined),
+          documentos:
+            data.empresa !== undefined
+              ? s.documentos.map((d) =>
+                  d.tipo === 'CONTRATO_TCE'
+                    ? {
+                        ...d,
+                        conteudoSensivelSimulado: {
+                          ...d.conteudoSensivelSimulado,
+                          empresaConcedente: nextEmpresaNome,
+                        },
+                      }
+                    : d
+                )
+              : s.documentos,
+          contratoAtivo: s.contratoAtivo
+            ? {
+                ...s.contratoAtivo,
+                empresaId:
+                  data.empresaId !== undefined
+                    ? (data.empresaId ?? undefined)
+                    : s.contratoAtivo.empresaId,
+                dataInicio: data.contrato?.dataInicio ?? s.contratoAtivo.dataInicio,
+                dataFim: data.contrato?.dataFim ?? s.contratoAtivo.dataFim,
+                valorBolsa:
+                  data.contrato?.valorBolsa !== undefined
+                    ? typeof data.contrato.valorBolsa === 'number'
+                      ? data.contrato.valorBolsa
+                      : parseFloat(String(data.contrato.valorBolsa).replace(',', '.')) ||
+                        data.contrato.valorBolsa
+                    : s.contratoAtivo.valorBolsa,
+              }
+            : undefined,
+        };
+      });
+      try {
+        localStorage.setItem('docflow_students', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const syncStudentContrato = (contrato: ContratoResponse) => {
+    setRawStudentsList((prev) => {
+      const updated = prev.map((s) => {
+        if (s.id !== contrato.aluno_id) return s;
+
+        const matchedInst = contrato.instituicao_id
+          ? instituicoes.find((i) => i.id === contrato.instituicao_id)
+          : undefined;
+        const matchedEmp = contrato.empresa_id
+          ? empresas.find((e) => e.id === contrato.empresa_id)
+          : undefined;
+
+        const nextEmpresaId = contrato.empresa_id ?? s.empresaId;
+        const nextEmpresaNome = matchedEmp?.razaoSocial || s.empresa;
+        const nextInstId = contrato.instituicao_id ?? s.instituicaoId;
+        const nextInstNome = matchedInst?.razaoSocial || s.instituicao;
+
+        return {
+          ...s,
+          instituicaoId: nextInstId,
+          instituicao: nextInstNome,
+          empresaId: nextEmpresaId,
+          empresa: nextEmpresaNome,
+          dadosAprendiz:
+            s.tipoVinculo === 'APRENDIZ' && contrato.ativo
+              ? {
+                  ...s.dadosAprendiz,
+                  numeroContratoAprendizagem: contrato.numero_contrato,
+                }
+              : s.dadosAprendiz,
+          dadosEstagiario:
+            s.tipoVinculo === 'ESTAGIARIO' && contrato.ativo
+              ? {
+                  ...s.dadosEstagiario,
+                  numeroTce: contrato.numero_contrato,
+                }
+              : s.dadosEstagiario,
+          documentos: s.documentos.map((d) =>
+            d.tipo === 'CONTRATO_TCE'
+              ? {
+                  ...d,
+                  validadeAte: contrato.data_fim || d.validadeAte,
+                  conteudoSensivelSimulado: {
+                    ...d.conteudoSensivelSimulado,
+                    empresaConcedente: nextEmpresaNome,
+                    valorBolsa: contrato.valor_bolsa
+                      ? `R$ ${contrato.valor_bolsa}`
+                      : d.conteudoSensivelSimulado?.valorBolsa,
+                  },
+                }
+              : d
+          ),
+          contratoAtivo: contrato.ativo
+            ? {
+                id: contrato.id,
+                numeroContrato: contrato.numero_contrato,
+                dataInicio: contrato.data_inicio,
+                dataFim: contrato.data_fim,
+                valorBolsa: contrato.valor_bolsa,
+                ativo: contrato.ativo,
+                etapa: contrato.etapa,
+                tipoVinculo: contrato.tipo_vinculo || s.tipoVinculo,
+                instituicaoId: nextInstId,
+                empresaId: nextEmpresaId,
+                observacoesContratacao: contrato.observacoes_contratacao || undefined,
+              }
+            : s.contratoAtivo,
         };
       });
       try {
@@ -1788,6 +2217,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch {}
       return updated;
     });
+  };
+
+  const setSolicitacoesDirect = (items: SolicitacaoDocumentoItem[]) => {
+    setSolicitacoes(items);
   };
 
   const setStudentDirect = (s: Student) => {
@@ -1978,12 +2411,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {}
 
     const foundSystemUser = allUsers.find(
-      (u) => u.email.trim().toLowerCase() === emailClean
+      (u) =>
+        u.email.trim().toLowerCase() === emailClean &&
+        (u.role === 'COORDENADOR' || u.role === 'SUPERADMIN')
     );
 
     if (foundSystemUser) {
       setCurrentRole(foundSystemUser.role);
       try {
+        localStorage.setItem('docflow_user_role', foundSystemUser.role);
         localStorage.setItem('docflow_current_role', foundSystemUser.role);
       } catch {}
 
@@ -2035,15 +2471,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     } catch {}
 
-    const foundStudent = allStudents.find(
-      (s) => s.email.trim().toLowerCase() === emailClean
-    );
+    const foundStudent =
+      allStudents.find((s) => s.email.trim().toLowerCase() === emailClean) ||
+      (emailClean.includes('beatriz')
+        ? allStudents.find((s) => s.email.toLowerCase().includes('beatriz'))
+        : undefined);
 
     if (foundStudent) {
       setCurrentRole('ESTUDANTE');
       setStudent(foundStudent);
       try {
+        localStorage.setItem('docflow_user_role', 'ESTUDANTE');
         localStorage.setItem('docflow_current_role', 'ESTUDANTE');
+        localStorage.setItem('docflow_current_student_id', foundStudent.id);
+        localStorage.setItem('docflow_student_data', JSON.stringify(foundStudent));
+        localStorage.setItem(
+          'docflow_current_user',
+          JSON.stringify({
+            id: foundStudent.id,
+            email: foundStudent.email,
+            nome: foundStudent.nome,
+            perfil: 'ESTUDANTE',
+          })
+        );
       } catch {}
       if (foundStudent.instituicao) {
         setActiveInstitution(foundStudent.instituicao);
@@ -2065,10 +2515,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       emailClean.includes('estag')
     ) {
       setCurrentRole('ESTUDANTE');
+      const fallbackStudent: Student = {
+        ...CURRENT_STUDENT,
+        id: 'std-fallback',
+        nome: emailClean.split('@')[0],
+        email: emailClean,
+        instituicao: 'ETEC Politécnica de São Paulo',
+        turmaNome: 'Técnico em Desenvolvimento de Sistemas',
+        curso: 'Técnico em Desenvolvimento de Sistemas',
+      };
+      setStudent(fallbackStudent);
       try {
+        localStorage.setItem('docflow_user_role', 'ESTUDANTE');
         localStorage.setItem('docflow_current_role', 'ESTUDANTE');
+        localStorage.setItem('docflow_current_student_id', fallbackStudent.id);
+        localStorage.setItem('docflow_student_data', JSON.stringify(fallbackStudent));
+        localStorage.setItem(
+          'docflow_current_user',
+          JSON.stringify({
+            id: fallbackStudent.id,
+            email: fallbackStudent.email,
+            nome: fallbackStudent.nome,
+            perfil: 'ESTUDANTE',
+          })
+        );
       } catch {}
-      return { role: 'ESTUDANTE', route: '/estudante' };
+      return { role: 'ESTUDANTE', route: '/estudante', user: fallbackStudent };
     }
 
     if (
@@ -2078,17 +2550,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       emailClean.includes('diretor')
     ) {
       setCurrentRole('SUPERADMIN');
+      const fallbackAdmin: SystemUser = {
+        id: 'usr-admin-fallback',
+        nome: 'Super Administrador',
+        email: emailClean,
+        role: 'SUPERADMIN',
+        cargo: 'Super Administrador do Sistema',
+        status: 'ATIVO',
+        ultimoAcesso: 'Agora mesmo',
+        instituicao: 'Todas as Instituições (Global)',
+      };
       try {
         localStorage.setItem('docflow_current_role', 'SUPERADMIN');
       } catch {}
-      return { role: 'SUPERADMIN', route: '/admin' };
+      return { role: 'SUPERADMIN', route: '/admin', user: fallbackAdmin };
     }
 
     setCurrentRole('COORDENADOR');
+    const fallbackCoord: SystemUser = {
+      id: 'usr-coord-fallback',
+      nome: emailClean.split('@')[0].replace('.', ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      email: emailClean,
+      role: 'COORDENADOR',
+      cargo: 'Coordenador Pedagógico',
+      status: 'ATIVO',
+      ultimoAcesso: 'Agora mesmo',
+      instituicao: 'ETEC Politécnica de São Paulo',
+    };
     try {
       localStorage.setItem('docflow_current_role', 'COORDENADOR');
+      localStorage.setItem('docflow_active_institution', 'ETEC Politécnica de São Paulo');
     } catch {}
-    return { role: 'COORDENADOR', route: '/coordenador' };
+    return { role: 'COORDENADOR', route: '/coordenador', user: fallbackCoord };
   };
 
   return (
@@ -2106,6 +2599,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         systemUsers,
         setSystemUsers,
         auditLogs,
+        solicitacoes,
+        createSolicitacoes,
+        updateSolicitacaoPrazo,
+        cancelSolicitacao,
         activeInstitution,
         setActiveInstitution,
         superAdminInstitutionFilter,
@@ -2145,10 +2642,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         addNewStudent,
         selectStudent,
         setStudentDirect,
+        setSolicitacoesDirect,
         logout,
         loginUser,
         setActiveCoordinatorUserId,
         updateStudent,
+        syncStudentContrato,
         removeStudent,
       }}
     >

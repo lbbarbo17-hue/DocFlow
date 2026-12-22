@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/context/AppContext';
 import { UserRole } from '@/lib/types';
 import { authApi, getTenantId } from '@/lib/api';
 import PageBanner from '@/components/layout/PageBanner';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 import {
   UserPlus,
   Building2,
@@ -52,6 +53,44 @@ export default function CadastrarCoordenadorPage() {
   const [customEntity, setCustomEntity] = useState('');
   const [status, setStatus] = useState<'ATIVO' | 'INATIVO'>('ATIVO');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const roleOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'COORDENADOR', label: 'Coordenador / RH' },
+      { value: 'SUPERADMIN', label: 'Super Admin (Global)' },
+    ],
+    []
+  );
+
+  const statusOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'ATIVO', label: 'Ativo' },
+      { value: 'INATIVO', label: 'Inativo' },
+    ],
+    []
+  );
+
+  const entityOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      ...institutionsList.map((inst) => ({
+        value: inst,
+        label: inst,
+        group: 'Instituições de Ensino / Polos',
+      })),
+      ...empresas.map((emp) => ({
+        value: emp.razaoSocial,
+        label: emp.nomeFantasia || emp.razaoSocial,
+        keywords: `${emp.razaoSocial} ${emp.cnpj || ''}`,
+        group: 'Empresas Parceiras (RH Concedente)',
+      })),
+      {
+        value: '__CUSTOM__',
+        label: '+ Digitar Outra Instituição ou Empresa...',
+        group: 'Nova Entidade',
+      },
+    ],
+    [institutionsList, empresas]
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -384,28 +423,24 @@ export default function CadastrarCoordenadorPage() {
                       <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                         Perfil de Acesso
                       </label>
-                      <select
+                      <EnterpriseSelect
+                        ariaLabel="Perfil de Acesso"
+                        options={roleOptions}
                         value={role}
-                        onChange={(e) => setRole(e.target.value as UserRole)}
-                        className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#065373] dark:focus:ring-cyan-400 cursor-pointer"
-                      >
-                        <option value="COORDENADOR">Coordenador / RH</option>
-                        <option value="SUPERADMIN">Super Admin (Global)</option>
-                      </select>
+                        onChange={(val) => setRole(val as UserRole)}
+                      />
                     </div>
 
                     <div className="space-y-1">
                       <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                         Status da Conta
                       </label>
-                      <select
+                      <EnterpriseSelect
+                        ariaLabel="Status da Conta"
+                        options={statusOptions}
                         value={status}
-                        onChange={(e) => setStatus(e.target.value as 'ATIVO' | 'INATIVO')}
-                        className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#065373] dark:focus:ring-cyan-400 cursor-pointer"
-                      >
-                        <option value="ATIVO">🟢 Ativo</option>
-                        <option value="INATIVO">🔴 Inativo</option>
-                      </select>
+                        onChange={(val) => setStatus(val as 'ATIVO' | 'INATIVO')}
+                      />
                     </div>
                   </div>
 
@@ -414,29 +449,14 @@ export default function CadastrarCoordenadorPage() {
                       <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                         Instituição ou Empresa Vinculada
                       </label>
-                      <select
+                      <EnterpriseSelect
+                        ariaLabel="Instituição ou Empresa Vinculada"
+                        options={entityOptions}
                         value={entitySelect}
-                        onChange={(e) => setEntitySelect(e.target.value)}
-                        className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#065373] dark:focus:ring-cyan-400 cursor-pointer"
-                      >
-                        <optgroup label="Instituições de Ensino / Polos">
-                          {institutionsList.map((inst) => (
-                            <option key={inst} value={inst}>
-                              🏫 {inst}
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Empresas Parceiras (RH Concedente)">
-                          {empresas.map((emp) => (
-                            <option key={emp.id} value={emp.razaoSocial}>
-                              🏢 {emp.nomeFantasia || emp.razaoSocial}
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Nova Entidade">
-                          <option value="__CUSTOM__">➕ Digitar Outra Instituição ou Empresa...</option>
-                        </optgroup>
-                      </select>
+                        onChange={setEntitySelect}
+                        searchable
+                        searchPlaceholder="Buscar instituição ou empresa..."
+                      />
 
                       {entitySelect === '__CUSTOM__' && (
                         <input

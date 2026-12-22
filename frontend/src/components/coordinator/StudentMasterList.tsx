@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { Search, X, Loader2, AlertTriangle } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { cn, scrollToTop } from '@/lib/utils';
 import { TipoVinculo } from '@/lib/types';
 import DossierViewer from './DossierViewer';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 interface StudentMasterListProps {
   initialStudentId?: string;
@@ -18,10 +20,12 @@ interface EditFormState {
   email: string;
   matricula: string;
   empresa: string;
+  empresaId: string | null;
   tipoVinculo: TipoVinculo;
   dataAdmissao: string;
   turmaId: string;
   curso: string;
+  hasActiveContrato: boolean;
   contratoInicio: string;
   contratoFim: string;
   contratoValorBolsa: string;
@@ -32,7 +36,7 @@ export default function StudentMasterList({
   initialDocId,
   initialTurmaId,
 }: StudentMasterListProps) {
-  const { studentsList, turmas, currentRole, updateStudent, removeStudent, setToastMessage } = useApp();
+  const { studentsList, turmas, empresas, currentRole, updateStudent, removeStudent, setToastMessage } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTurma, setSelectedTurma] = useState<string>(initialTurmaId || 'ALL');
   const [selectedRisk, setSelectedRisk] = useState<string>('ALL');
@@ -51,10 +55,12 @@ export default function StudentMasterList({
     email: '',
     matricula: '',
     empresa: '',
+    empresaId: null,
     tipoVinculo: 'APRENDIZ',
     dataAdmissao: '',
     turmaId: '',
     curso: '',
+    hasActiveContrato: false,
     contratoInicio: '',
     contratoFim: '',
     contratoValorBolsa: '',
@@ -128,18 +134,28 @@ export default function StudentMasterList({
     studentsList.find((s) => s.id === activeStudentId) || processedStudents[0] || studentsList[0];
 
   const openEditModal = (s: typeof processedStudents[0]) => {
+    const matchedEmp =
+      (s.empresaId ? empresas.find((e) => e.id === s.empresaId) : undefined) ||
+      empresas.find(
+        (e) =>
+          e.razaoSocial.toLowerCase() === s.empresa.toLowerCase() ||
+          e.nomeFantasia.toLowerCase() === s.empresa.toLowerCase()
+      );
+
     setEditForm({
       nome: s.nome,
       email: s.email,
       matricula: s.matricula,
-      empresa: s.empresa,
+      empresa: matchedEmp?.razaoSocial || 'Empresa não vinculada',
+      empresaId: matchedEmp?.id ?? null,
       tipoVinculo: s.tipoVinculo,
       dataAdmissao: s.dataAdmissao || '',
       turmaId: s.turmaId,
       curso: s.curso,
-      contratoInicio: s.contratoAtivo?.dataInicio || s.dataAdmissao || new Date().toISOString().split('T')[0],
-      contratoFim: s.contratoAtivo?.dataFim || '2026-12-15',
-      contratoValorBolsa: s.contratoAtivo?.valorBolsa ? String(s.contratoAtivo.valorBolsa) : '1650.00',
+      hasActiveContrato: Boolean(s.contratoAtivo),
+      contratoInicio: s.contratoAtivo?.dataInicio || '',
+      contratoFim: s.contratoAtivo?.dataFim || '',
+      contratoValorBolsa: s.contratoAtivo?.valorBolsa ? String(s.contratoAtivo.valorBolsa) : '',
     });
     setEditingStudentId(s.id);
   };
@@ -152,19 +168,27 @@ export default function StudentMasterList({
     }
     setIsSaving(true);
     try {
+      const selectedEmpresa = editForm.empresaId
+        ? empresas.find((e) => e.id === editForm.empresaId)
+        : undefined;
       await updateStudent(editingStudentId, {
         nome: editForm.nome.trim(),
         email: editForm.email.trim(),
         matricula: editForm.matricula.trim(),
-        empresa: editForm.empresa.trim(),
+        empresaId: editForm.empresaId,
+        empresa: selectedEmpresa?.razaoSocial || 'Empresa não vinculada',
         dataAdmissao: editForm.dataAdmissao,
         turmaId: editForm.turmaId,
         curso: editForm.curso,
-        contrato: {
-          dataInicio: editForm.contratoInicio,
-          dataFim: editForm.contratoFim,
-          valorBolsa: editForm.contratoValorBolsa,
-        },
+        ...(editForm.hasActiveContrato
+          ? {
+              contrato: {
+                dataInicio: editForm.contratoInicio,
+                dataFim: editForm.contratoFim,
+                valorBolsa: editForm.contratoValorBolsa,
+              },
+            }
+          : {}),
       });
       setToastMessage({ title: 'Estudante atualizado', desc: `${editForm.nome} foi atualizado com sucesso.`, type: 'success' });
       setEditingStudentId(null);
@@ -192,6 +216,59 @@ export default function StudentMasterList({
   };
 
   const studentToDelete = studentsList.find((s) => s.id === deleteConfirmId);
+
+  const empresaOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: '', label: 'Empresa não vinculada', keywords: 'sem vinculo nenhuma' },
+      ...empresas.map((emp) => ({
+        value: emp.id,
+        label: emp.razaoSocial,
+        keywords: `${emp.nomeFantasia || ''} ${emp.cnpj || ''} ${emp.cidade || ''} ${emp.cidadeUf || ''}`,
+      })),
+    ],
+    [empresas]
+  );
+
+  const turmaEditOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      turmas.map((t) => ({
+        value: t.id,
+        label: `${t.codigo} — ${t.nomeCurso}`,
+      })),
+    [turmas]
+  );
+
+  const turmaFilterOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Todas as Turmas' },
+      ...turmas.map((t) => ({
+        value: t.id,
+        label: t.codigo,
+        keywords: t.nomeCurso,
+      })),
+    ],
+    [turmas]
+  );
+
+  const riskFilterOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Todos os Status' },
+      { value: 'CRITICO', label: 'Crítico' },
+      { value: 'MEDIO', label: 'Atenção' },
+      { value: 'BAIXO', label: 'Em Dia' },
+    ],
+    []
+  );
+
+  const sortOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'URGENCIA', label: 'Ordenar por: Urgência' },
+      { value: 'CONFORMIDADE_ASC', label: 'Ordenar por: Menor Conformidade' },
+      { value: 'CONFORMIDADE_DESC', label: 'Ordenar por: Maior Conformidade' },
+      { value: 'NOME', label: 'Ordenar por: Nome (A - Z)' },
+    ],
+    []
+  );
 
   return (
     <div className="space-y-4">
@@ -256,29 +333,43 @@ export default function StudentMasterList({
                 </div>
 
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300">Empresa Concedente</label>
-                  <input
-                    type="text"
-                    value={editForm.empresa}
-                    onChange={(e) => setEditForm((f) => ({ ...f, empresa: e.target.value }))}
-                    className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#085078] transition-all"
+                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Empresa Concedente
+                  </label>
+                  <EnterpriseSelect
+                    ariaLabel="Empresa Concedente"
+                    options={empresaOptions}
+                    value={editForm.empresaId ?? ''}
+                    onChange={(val) => {
+                      const empresaId = val || null;
+                      const emp = empresaId ? empresas.find((e) => e.id === empresaId) : undefined;
+                      setEditForm((f) => ({
+                        ...f,
+                        empresaId,
+                        empresa: emp?.razaoSocial || 'Empresa não vinculada',
+                      }));
+                    }}
+                    searchable
+                    searchPlaceholder="Buscar empresa..."
+                    emptyMessage="Nenhuma empresa encontrada."
+                    placeholder="Selecione uma empresa concedente..."
                   />
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-slate-700 dark:text-slate-300">Turma / Curso</label>
-                  <select
+                  <EnterpriseSelect
+                    ariaLabel="Turma / Curso"
+                    options={turmaEditOptions}
                     value={editForm.turmaId}
-                    onChange={(e) => {
-                      const t = turmas.find((x) => x.id === e.target.value);
-                      setEditForm((f) => ({ ...f, turmaId: e.target.value, curso: t?.nomeCurso || f.curso }));
+                    onChange={(val) => {
+                      const t = turmas.find((x) => x.id === val);
+                      setEditForm((f) => ({ ...f, turmaId: val, curso: t?.nomeCurso || f.curso }));
                     }}
-                    className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-[#085078] cursor-pointer"
-                  >
-                    {turmas.map((t) => (
-                      <option key={t.id} value={t.id}>{t.codigo} — {t.nomeCurso}</option>
-                    ))}
-                  </select>
+                    searchable
+                    searchPlaceholder="Buscar turma..."
+                    placeholder="Selecione a turma..."
+                  />
                 </div>
 
                 <div className="space-y-1">
@@ -292,55 +383,70 @@ export default function StudentMasterList({
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                    Contrato & Remuneração
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Vigência e reajuste salarial
-                  </span>
+              {editForm.hasActiveContrato ? (
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      Contrato & Remuneração
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Vigência e reajuste salarial
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                        Início da Vigência
+                      </label>
+                      <input
+                        type="date"
+                        value={editForm.contratoInicio}
+                        onChange={(e) => setEditForm((f) => ({ ...f, contratoInicio: e.target.value }))}
+                        className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                        Término da Vigência
+                      </label>
+                      <input
+                        type="date"
+                        value={editForm.contratoFim}
+                        onChange={(e) => setEditForm((f) => ({ ...f, contratoFim: e.target.value }))}
+                        className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                        {editForm.tipoVinculo === 'APRENDIZ' ? 'Salário / Bolsa (R$)' : 'Bolsa-Auxílio (R$)'}
+                      </label>
+                      <input
+                        type="text"
+                        value={editForm.contratoValorBolsa}
+                        onChange={(e) => setEditForm((f) => ({ ...f, contratoValorBolsa: e.target.value }))}
+                        placeholder="1650.00"
+                        className="w-full h-10 px-3 text-xs font-mono bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#085078]"
+                      />
+                    </div>
+                  </div>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                      Início da Vigência
-                    </label>
-                    <input
-                      type="date"
-                      value={editForm.contratoInicio}
-                      onChange={(e) => setEditForm((f) => ({ ...f, contratoInicio: e.target.value }))}
-                      className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                      Término da Vigência
-                    </label>
-                    <input
-                      type="date"
-                      value={editForm.contratoFim}
-                      onChange={(e) => setEditForm((f) => ({ ...f, contratoFim: e.target.value }))}
-                      className="w-full h-10 px-3 text-xs bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                      {editForm.tipoVinculo === 'APRENDIZ' ? 'Salário / Bolsa (R$)' : 'Bolsa-Auxílio (R$)'}
-                    </label>
-                    <input
-                      type="text"
-                      value={editForm.contratoValorBolsa}
-                      onChange={(e) => setEditForm((f) => ({ ...f, contratoValorBolsa: e.target.value }))}
-                      placeholder="1650.00"
-                      className="w-full h-10 px-3 text-xs font-mono bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#085078]"
-                    />
-                  </div>
+              ) : (
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    Este estudante ainda não possui contrato ativo cadastrado.
+                  </span>
+                  <Link
+                    href={`/coordenador/contratos?student=${editingStudentId}`}
+                    onClick={() => setEditingStudentId(null)}
+                    className="shrink-0 font-medium text-[#085078] dark:text-cyan-400 hover:underline"
+                  >
+                    Registrar em Contratos →
+                  </Link>
                 </div>
-              </div>
+              )}
             </div>
 
             <div className="px-6 py-4 bg-slate-50/80 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3">
@@ -402,8 +508,8 @@ export default function StudentMasterList({
       )}
 
       {/* 1. Barra de Filtros Única e Enxuta */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 mb-6 flex flex-col sm:flex-row gap-3 shadow-sm">
-        <div className="relative flex-1">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 mb-6 flex flex-col lg:flex-row gap-3 shadow-sm">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -414,48 +520,41 @@ export default function StudentMasterList({
           />
         </div>
 
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
-          <select
-            value={selectedTurma}
-            onChange={(e) => setSelectedTurma(e.target.value)}
-            aria-label="Filtrar por turma"
-            className="h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-[#085078] cursor-pointer"
-          >
-            <option value="ALL">Todas as Turmas</option>
-            {turmas.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.codigo}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="w-full sm:w-auto sm:min-w-[165px]">
+            <EnterpriseSelect
+              ariaLabel="Filtrar por turma"
+              size="sm"
+              options={turmaFilterOptions}
+              value={selectedTurma}
+              onChange={setSelectedTurma}
+            />
+          </div>
 
-          <select
-            value={selectedRisk}
-            onChange={(e) => setSelectedRisk(e.target.value)}
-            aria-label="Filtrar por status"
-            className="h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-[#085078] cursor-pointer"
-          >
-            <option value="ALL">Todos os Status</option>
-            <option value="CRITICO">Crítico</option>
-            <option value="MEDIO">Atenção</option>
-            <option value="BAIXO">Em Dia</option>
-          </select>
+          <div className="w-full sm:w-auto sm:min-w-[160px]">
+            <EnterpriseSelect
+              ariaLabel="Filtrar por status"
+              size="sm"
+              options={riskFilterOptions}
+              value={selectedRisk}
+              onChange={setSelectedRisk}
+            />
+          </div>
 
-          <select
-            value={sortBy}
-            onChange={(e) =>
-              setSortBy(
-                e.target.value as 'URGENCIA' | 'CONFORMIDADE_ASC' | 'CONFORMIDADE_DESC' | 'NOME'
-              )
-            }
-            aria-label="Ordenar por"
-            className="h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-[#085078] cursor-pointer"
-          >
-            <option value="URGENCIA">Ordenar por: Urgência</option>
-            <option value="CONFORMIDADE_ASC">Ordenar por: Menor Conformidade</option>
-            <option value="CONFORMIDADE_DESC">Ordenar por: Maior Conformidade</option>
-            <option value="NOME">Ordenar por: Nome (A - Z)</option>
-          </select>
+          <div className="w-full sm:w-auto sm:min-w-[245px]">
+            <EnterpriseSelect
+              ariaLabel="Ordenar por"
+              size="sm"
+              menuAlign="right"
+              options={sortOptions}
+              value={sortBy}
+              onChange={(val) =>
+                setSortBy(
+                  val as 'URGENCIA' | 'CONFORMIDADE_ASC' | 'CONFORMIDADE_DESC' | 'NOME'
+                )
+              }
+            />
+          </div>
         </div>
       </div>
 
@@ -538,21 +637,6 @@ export default function StudentMasterList({
 
   function renderStudentCard(s: typeof processedStudents[0]) {
     const isSelected = s.id === activeStudent?.id;
-    const badge =
-      s.nivelRisco === 'CRITICO'
-        ? {
-            label: 'Crítico',
-            className: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20',
-          }
-        : s.nivelRisco === 'MEDIO'
-        ? {
-            label: 'Atenção',
-            className: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20',
-          }
-        : {
-            label: 'Em Dia',
-            className: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
-          };
 
     const turmaCodigo =
       turmas.find((t) => t.id === s.turmaId)?.codigo ||
@@ -581,20 +665,15 @@ export default function StudentMasterList({
           <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
             {s.nome}
           </p>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span
-              className={`text-[10px] font-medium px-1.5 py-0.5 rounded-md ${
-                s.tipoVinculo === 'APRENDIZ'
-                  ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-400 border border-[#085078]/20 dark:border-cyan-500/20'
-                  : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20'
-              }`}
-            >
-              {s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
-            </span>
-            <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md ${badge.className}`}>
-              {badge.label}
-            </span>
-          </div>
+          <span
+            className={`shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-md ${
+              s.tipoVinculo === 'APRENDIZ'
+                ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-400 border border-[#085078]/20 dark:border-cyan-500/20'
+                : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20'
+            }`}
+          >
+            {s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
+          </span>
         </div>
 
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">

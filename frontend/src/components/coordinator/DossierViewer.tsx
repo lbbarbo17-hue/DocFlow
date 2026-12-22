@@ -5,43 +5,27 @@ import {
   CheckCircle2,
   XCircle,
   FileText,
-  Download,
   Eye,
   Loader2,
   Pencil,
   Trash2,
 } from 'lucide-react';
-import { Student, DocumentItem, NivelRisco, StatusDocumento } from '@/lib/types';
+import { Student, DocumentItem, StatusDocumento } from '@/lib/types';
 import { useApp } from '@/context/AppContext';
-import { formatBytes } from '@/lib/utils';
+import { formatBytes, formatDeadlineBr } from '@/lib/utils';
 import { documentosApi } from '@/lib/api';
+import { toBackendTipoDocumento } from '@/domains/documentos/domain/documentMapping';
+import {
+  getSituacaoEntregaBadge,
+  getSituacaoPrazoBadge,
+} from '@/domains/solicitacoes/domain/solicitacaoRules';
+import ObservacoesOcorrenciasPanel from '@/domains/acompanhamento/ui/ObservacoesOcorrenciasPanel';
 
 interface DossierViewerProps {
   student: Student;
   initialDocId?: string;
   onEdit?: () => void;
   onDelete?: () => void;
-}
-
-function getStudentStatusBadge(risk: NivelRisco) {
-  switch (risk) {
-    case 'CRITICO':
-      return {
-        label: 'Crítico',
-        className: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20',
-      };
-    case 'MEDIO':
-      return {
-        label: 'Atenção',
-        className: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20',
-      };
-    case 'BAIXO':
-    default:
-      return {
-        label: 'Em Dia',
-        className: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
-      };
-  }
 }
 
 function getDocStatusBadge(status: StatusDocumento) {
@@ -113,7 +97,7 @@ export default function DossierViewer({
   onEdit,
   onDelete,
 }: DossierViewerProps) {
-  const { addAuditEntry, setToastMessage, currentRole, evaluateDocument } = useApp();
+  const { setToastMessage, evaluateDocument, solicitacoes } = useApp();
   const [selectedDoc, setSelectedDoc] = useState<DocumentItem | undefined>(() => {
     if (initialDocId) {
       const found = student.documentos.find((d) => d.id === initialDocId);
@@ -139,6 +123,8 @@ export default function DossierViewer({
   const [isRejecting, setIsRejecting] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
   const [isOpeningFile, setIsOpeningFile] = useState(false);
+  const [dossierTab, setDossierTab] = useState<'DOCUMENTOS' | 'OBSERVACOES'>('DOCUMENTOS');
+  const [phaseFilter, setPhaseFilter] = useState<'ALL' | 'CONTRATACAO' | 'DURANTE_CONTRATO'>('ALL');
 
   useEffect(() => {
     setIsRejecting(false);
@@ -176,28 +162,6 @@ export default function DossierViewer({
     }
   };
 
-  const handleBulkDownload = () => {
-    addAuditEntry({
-      userId: 'usr-evaluator',
-      userNome: currentRole === 'COORDENADOR' ? 'Coordenação de Curso' : 'Gestão de RH (Tenant)',
-      userRole: currentRole,
-      action: 'DOSSIER_BULK_DOWNLOAD',
-      resourceId: student.id,
-      resourceTipo: `Download Documentos: ${student.nome}`,
-      ipAddress: '189.45.112.44',
-      status: 'SUCCESS',
-      detalhes: `Download consolidado de documentos do aprendiz ${student.nome}. Trilha registrada.`,
-      sha256Hash: student.documentos[0]?.fileHashSha256 || 'HASH-DOCUMENTOS-CONSOLIDADO',
-    });
-
-    setToastMessage({
-      title: 'Dossiê exportado com sucesso',
-      desc: student.nome,
-      type: 'success',
-    });
-  };
-
-  const studentBadge = getStudentStatusBadge(student.nivelRisco);
   const docBadge = selectedDoc ? getDocStatusBadge(selectedDoc.status) : null;
 
   const isCtpsOrContract = selectedDoc
@@ -208,25 +172,63 @@ export default function DossierViewer({
       selectedDoc.nomeExibicao.toLowerCase().includes('contrato')
     : false;
 
+  const isAprendiz = student.tipoVinculo === 'APRENDIZ';
+
+  const rawContractNum = student.contratoAtivo?.numeroContrato?.trim() || '';
+  const aprendizContractRef =
+    student.dadosAprendiz?.numeroContratoAprendizagem?.trim() ||
+    (rawContractNum && !/\btce\b/i.test(rawContractNum) ? rawContractNum : '');
+  const tceRef = student.dadosEstagiario?.numeroTce?.trim() || rawContractNum;
+
+  const vinculoHeaderRef = isAprendiz
+    ? aprendizContractRef
+      ? /^(contrato|aprendiz)/i.test(aprendizContractRef)
+        ? aprendizContractRef
+        : `Contrato ${aprendizContractRef}`
+      : student.matricula
+      ? `Matrícula ${student.matricula}`
+      : 'Aprendizagem'
+    : tceRef
+    ? /\btce\b/i.test(tceRef)
+      ? tceRef
+      : `TCE ${tceRef}`
+    : student.matricula
+    ? `Matrícula ${student.matricula}`
+    : 'Estágio';
+
   const subtitleParts = [
     student.instituicao,
     student.empresa,
-    student.contratoAtivo?.numeroContrato || (student.matricula ? `Matrícula ${student.matricula}` : ''),
+    vinculoHeaderRef,
   ].filter(Boolean);
-
-  const isAprendiz = student.tipoVinculo === 'APRENDIZ';
+  const matchedSolicitacao = selectedDoc
+    ? solicitacoes.find(
+        (s) =>
+          s.alunoId === student.id &&
+          ((selectedDoc.solicitacaoId && s.id === selectedDoc.solicitacaoId) ||
+            s.documentoId === selectedDoc.id ||
+            toBackendTipoDocumento(s.tipoDocumento, student.tipoVinculo) ===
+              toBackendTipoDocumento(selectedDoc.tipo, student.tipoVinculo))
+      )
+    : undefined;
+  const matchedSituacaoBadge = matchedSolicitacao
+    ? getSituacaoPrazoBadge(matchedSolicitacao.situacaoPrazo)
+    : null;
+  const matchedEntregaBadge = matchedSolicitacao
+    ? getSituacaoEntregaBadge(matchedSolicitacao.situacaoEntrega)
+    : null;
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
       {/* 1. Cabeçalho do Aprendiz (dentro do card principal) */}
-      <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white truncate">
+      <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white leading-snug">
               {student.nome}
             </h2>
             <span
-              className={`text-xs px-2.5 py-0.5 rounded-md font-medium ${
+              className={`shrink-0 text-xs px-2.5 py-0.5 rounded-md font-medium ${
                 isAprendiz
                   ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-400 border border-[#085078]/20 dark:border-cyan-500/20'
                   : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20'
@@ -234,56 +236,136 @@ export default function DossierViewer({
             >
               {isAprendiz ? 'Aprendiz' : 'Estagiário'}
             </span>
-            <span className={`text-xs px-2.5 py-0.5 rounded-md font-medium ${studentBadge.className}`}>
-              {studentBadge.label}
-            </span>
           </div>
           {subtitleParts.length > 0 && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
-              {subtitleParts.join(' • ')}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+              {subtitleParts.map((part, idx) => (
+                <React.Fragment key={`${part}-${idx}`}>
+                  {idx > 0 && (
+                    <span className="text-slate-300 dark:text-slate-600 select-none">•</span>
+                  )}
+                  <span
+                    className={
+                      part === vinculoHeaderRef
+                        ? 'font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap'
+                        : undefined
+                    }
+                  >
+                    {part}
+                  </span>
+                </React.Fragment>
+              ))}
+            </div>
           )}
         </div>
 
         {/* Grupo único de ações alinhadas */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleBulkDownload}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-            <span>Exportar Dossiê</span>
-          </button>
+        {(onEdit || onDelete) && (
+          <div className="flex items-center gap-2 shrink-0">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <span>Editar</span>
+              </button>
+            )}
 
-          {onEdit && (
-            <button
-              type="button"
-              onClick={onEdit}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
-            >
-              <Pencil className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-              <span>Editar</span>
-            </button>
-          )}
-
-          {onDelete && (
-            <button
-              type="button"
-              onClick={onDelete}
-              title="Excluir aprendiz"
-              aria-label="Excluir aprendiz"
-              className="p-2 rounded-lg text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+            {onDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                title="Excluir aprendiz"
+                aria-label="Excluir aprendiz"
+                className="p-2 rounded-lg text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* 2. Navegação dos Documentos em Abas Horizontais */}
-      <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex items-center gap-2 overflow-x-auto scrollbar-none">
-        {student.documentos.map((doc) => {
+      {/* 2. Navegação principal do Dossiê */}
+      <div className="px-5 pt-3 border-b border-slate-200 dark:border-slate-800 flex items-center gap-5 overflow-x-auto">
+        {(
+          [
+            { id: 'DOCUMENTOS', label: 'Documentos (Contratação & Vigência)' },
+            { id: 'OBSERVACOES', label: 'Observações & Ocorrências' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setDossierTab(tab.id)}
+            className={`pb-2.5 text-xs font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors ${
+              dossierTab === tab.id
+                ? 'border-[#085078] text-[#085078] dark:border-cyan-400 dark:text-cyan-400'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {dossierTab === 'OBSERVACOES' ? (
+        <div className="p-5 sm:p-6">
+          <ObservacoesOcorrenciasPanel
+            studentId={student.id}
+            contratoId={student.contratoAtivo?.id}
+            canCreate={true}
+          />
+        </div>
+      ) : (
+        <>
+          {/* Filtro de Fase: Contratação vs Durante o Contrato */}
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {(
+                [
+                  { id: 'ALL', label: 'Todos os Documentos' },
+                  { id: 'CONTRATACAO', label: 'Da Contratação' },
+                  { id: 'DURANTE_CONTRATO', label: 'Durante o Contrato' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setPhaseFilter(f.id)}
+                  className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer border ${
+                    phaseFilter === f.id
+                      ? 'bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/15 dark:text-cyan-300 border-[#085078]/20 dark:border-cyan-500/30'
+                      : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100/70 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800/50'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            {student.contratoAtivo?.etapa && (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+                <span>Etapa do Contrato:</span>
+                <strong className="font-mono text-slate-800 dark:text-slate-200">
+                  {student.contratoAtivo.etapa}
+                </strong>
+              </div>
+            )}
+          </div>
+
+          {/* 2. Navegação dos Documentos em Pílulas com Respiro */}
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex flex-wrap items-center gap-2.5 sm:gap-3">
+            {student.documentos
+              .filter((doc) => {
+                if (phaseFilter === 'ALL') return true;
+                const docPhase =
+                  doc.faseContrato ||
+                  (doc.recorrente || !doc.obrigatorio ? 'DURANTE_CONTRATO' : 'CONTRATACAO');
+                return docPhase === phaseFilter;
+              })
+              .map((doc) => {
           const isSelected = selectedDoc?.id === doc.id;
           const dotColor =
             doc.status === 'APROVADO'
@@ -304,7 +386,7 @@ export default function DossierViewer({
               type="button"
               onClick={() => setSelectedDoc(doc)}
               title={doc.nomeExibicao}
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer border ${
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer border ${
                 isSelected
                   ? 'bg-[#085078] text-white border-[#085078] shadow-xs'
                   : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -325,9 +407,21 @@ export default function DossierViewer({
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               {selectedDoc.nomeExibicao}
             </h3>
-            <span className={`text-xs font-medium px-2.5 py-0.5 rounded-md ${docBadge.className}`}>
-              {docBadge.label}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {matchedSolicitacao && matchedSituacaoBadge && (
+                <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${matchedSituacaoBadge.className}`}>
+                  {matchedSituacaoBadge.label} • Prazo {formatDeadlineBr(matchedSolicitacao.prazoLimite)}
+                </span>
+              )}
+              {matchedEntregaBadge && (
+                <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${matchedEntregaBadge.className}`}>
+                  {matchedEntregaBadge.label}
+                </span>
+              )}
+              <span className={`text-xs font-medium px-2.5 py-0.5 rounded-md ${docBadge.className}`}>
+                {docBadge.label}
+              </span>
+            </div>
           </div>
 
           {/* (2) Card compacto do arquivo anexado (apenas UM botão Visualizar Arquivo) */}
@@ -586,6 +680,8 @@ export default function DossierViewer({
         <div className="p-12 text-center text-xs text-slate-500 dark:text-slate-400">
           Nenhum documento disponível para este aprendiz.
         </div>
+      )}
+        </>
       )}
     </div>
   );

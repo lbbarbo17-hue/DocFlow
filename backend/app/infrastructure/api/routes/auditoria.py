@@ -5,7 +5,13 @@ from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
-from app.infrastructure.api.dependencies import get_db, get_current_tenant_id, get_current_user
+from app.infrastructure.api.dependencies import (
+    STAFF_ROLES,
+    get_db,
+    get_current_tenant_id,
+    require_authenticated_user,
+    require_roles,
+)
 from app.infrastructure.database.models.audit_log import AuditLog
 from app.infrastructure.database.models.usuario import Usuario
 
@@ -38,6 +44,7 @@ async def list_audit_logs(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
     db: AsyncSession = Depends(get_db)
 ):
     query = (
@@ -55,10 +62,10 @@ async def list_audit_logs(
 async def create_audit_log(
     payload: AuditLogCreate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
-    current_user: Optional[Usuario] = Depends(get_current_user),
+    current_user: Usuario = Depends(require_authenticated_user),
     db: AsyncSession = Depends(get_db)
 ):
-    resolved_user_id = payload.user_id or (current_user.id if current_user else None)
+    resolved_user_id = payload.user_id or current_user.id
     log_entry = AuditLog(
         tenant_id=tenant_id,
         user_id=resolved_user_id,

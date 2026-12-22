@@ -5,11 +5,27 @@
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+  --landing-blue: #063f60;
+  --landing-blue-hover: #042e47;
+  --landing-blue-glow: rgba(6, 63, 96, 0.16);
+  --landing-blue-accent: #063f60;
+  --landing-blue-accent-soft: rgba(6, 63, 96, 0.1);
+  --landing-blue-accent-border: rgba(6, 63, 96, 0.4);
 }
 
 .dark {
   --background: #090d16;
   --foreground: #f8fafc;
+  --landing-blue: #063f60;
+  --landing-blue-hover: #042e47;
+  --landing-blue-glow: rgba(6, 63, 96, 0.28);
+  --landing-blue-accent: #2f9dca;
+  --landing-blue-accent-soft: rgba(47, 157, 202, 0.16);
+  --landing-blue-accent-border: rgba(47, 157, 202, 0.45);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -83,6 +99,17 @@ body {
   }
 }
 
+@keyframes mockupEnter {
+  from {
+    opacity: 0.35;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 .animate-float-slow {
   animation: floatSlow 6s ease-in-out infinite;
 }
@@ -97,6 +124,24 @@ body {
 
 .animate-shine {
   animation: shineEffect 2.5s infinite linear;
+}
+
+.animate-mockup-enter {
+  animation: mockupEnter 250ms ease-out forwards;
+}
+
+@layer components {
+  .landing-section {
+    @apply relative w-full py-16 sm:py-20 flex items-center border-b border-slate-200 dark:border-slate-800;
+    min-height: calc(100vh - 5rem);
+    min-height: calc(100svh - 5rem);
+  }
+
+  .landing-final-band {
+    @apply relative w-full flex flex-col;
+    min-height: calc(100vh - 5rem);
+    min-height: calc(100svh - 5rem);
+  }
 }
 
 @layer utilities {

@@ -9,6 +9,10 @@ class SQLAlchemyDocumentoRepository(IDocumentoRepository):
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    @property
+    def session(self) -> AsyncSession:
+        return self._session
+
     async def get_by_id(self, entity_id: uuid.UUID, tenant_id: uuid.UUID) -> Optional[Documento]:
         query = select(Documento).where(
             and_(

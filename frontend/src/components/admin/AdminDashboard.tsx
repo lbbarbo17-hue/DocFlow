@@ -17,6 +17,7 @@ import {
   Filter,
   RotateCcw,
 } from 'lucide-react';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 interface UnifiedMember {
   id: string;
@@ -87,6 +88,24 @@ export default function AdminDashboard() {
   const countCoordenadores = unifiedMembers.filter((m) => m.tipo === 'COORDENADOR').length;
   const countEstagiarios = unifiedMembers.filter((m) => m.tipo === 'ESTAGIARIO').length;
   const countAprendizes = unifiedMembers.filter((m) => m.tipo === 'APRENDIZ').length;
+
+  const entityFilterOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Todas as Instituições & Empresas' },
+      ...availableInstitutions.map((inst) => ({
+        value: inst,
+        label: inst,
+        group: 'Instituições de Ensino / Polos',
+      })),
+      ...empresas.map((emp) => ({
+        value: emp.razaoSocial,
+        label: emp.nomeFantasia || emp.razaoSocial,
+        keywords: `${emp.razaoSocial} ${emp.cnpj || ''}`,
+        group: 'Empresas Concedentes / RH',
+      })),
+    ],
+    [availableInstitutions, empresas]
+  );
 
   // Filtered members by Category Tab, Entity (Instituição/Empresa), and Search Term
   const filteredMembers = useMemo(() => {
@@ -306,32 +325,18 @@ export default function AdminDashboard() {
           </div>
 
           {/* Entity Dropdown (Instituição ou Empresa) */}
-          <div className="relative w-full sm:w-auto sm:min-w-[280px]">
-            <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-              <Building2 className="w-4 h-4" />
-            </div>
-            <select
-              value={selectedEntityFilter}
-              onChange={(e) => setSelectedEntityFilter(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/80 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-[#065373] dark:focus:ring-cyan-400 cursor-pointer truncate transition-all"
+          <div className="w-full sm:w-auto sm:min-w-[290px]">
+            <EnterpriseSelect
+              ariaLabel="Filtrar por Instituição de Ensino ou Empresa"
               title="Filtrar por Instituição de Ensino ou Empresa"
-            >
-              <option value="ALL">🏢 Todas as Instituições & Empresas</option>
-              <optgroup label="Instituições de Ensino / Polos">
-                {availableInstitutions.map((inst) => (
-                  <option key={inst} value={inst}>
-                    🏫 {inst}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Empresas Concedentes / RH">
-                {empresas.map((emp) => (
-                  <option key={emp.id} value={emp.razaoSocial}>
-                    🏢 {emp.nomeFantasia || emp.razaoSocial}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
+              size="sm"
+              searchable
+              searchPlaceholder="Buscar instituição ou empresa..."
+              leadingIcon={<Building2 className="w-4 h-4" />}
+              options={entityFilterOptions}
+              value={selectedEntityFilter}
+              onChange={setSelectedEntityFilter}
+            />
           </div>
         </div>
 
@@ -356,23 +361,35 @@ export default function AdminDashboard() {
       </div>
 
       {/* Main Unified Table Card — Sized with clean separated columns: Vínculo, Situação, Dossiê */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors w-full">
-        <div className="w-full overflow-hidden">
-          <table className="w-full table-fixed text-left border-collapse">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors w-full h-auto min-h-0 pb-4 !mt-8">
+        <div className="w-full overflow-x-auto h-auto min-h-0">
+          <table className="w-full min-w-[880px] table-fixed text-left border-collapse h-auto min-h-0">
             <thead>
               <tr className="bg-slate-50/80 dark:bg-slate-800/60 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
-                <th className="py-3.5 px-4 w-[32%]">Nome & Cargo / Curso</th>
-                <th className="py-3.5 px-3 w-[24%]">Instituição ou Empresa</th>
-                <th className="py-3.5 px-3 w-[20%]">E-mail de Acesso</th>
-                <th className="py-3.5 px-3 w-[10%] text-center">Vínculo</th>
-                <th className="py-3.5 px-3 w-[9%] text-center">Situação</th>
-                <th className="py-3.5 px-3 w-[5%] text-center">Dossiê</th>
+                <th className="pt-[18px] pb-3.5 px-5 w-[28%]">Nome & Cargo / Curso</th>
+                <th className="pt-[18px] pb-3.5 px-3 w-[22%]">Instituição ou Empresa</th>
+                <th className="pt-[18px] pb-3.5 px-3 w-[19%]">E-mail de Acesso</th>
+                <th className="pt-[18px] pb-3.5 px-3 w-[11%] text-center">
+                  <div className="flex items-center justify-center">
+                    <span className="whitespace-nowrap">Vínculo</span>
+                  </div>
+                </th>
+                <th className="pt-[18px] pb-3.5 px-3 w-[11%] text-center">
+                  <div className="flex items-center justify-center">
+                    <span className="whitespace-nowrap">Situação</span>
+                  </div>
+                </th>
+                <th className="pt-[18px] pb-3.5 px-4 w-[9%] text-center">
+                  <div className="flex items-center justify-center">
+                    <span className="whitespace-nowrap">Dossiê</span>
+                  </div>
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs h-auto min-h-0">
               {filteredMembers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-14 text-center">
+                  <td colSpan={6} className="py-16 text-center">
                     <div className="flex flex-col items-center justify-center space-y-2">
                       <div className="p-3 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">
                         <Filter className="w-5 h-5" />
@@ -420,21 +437,21 @@ export default function AdminDashboard() {
                       key={`${m.tipo}-${m.id}`}
                       className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      {/* Col 1: Nome & Cargo / Curso (32%) */}
-                      <td className="py-3 px-4">
+                      {/* Col 1: Nome & Cargo / Curso (28%) */}
+                      <td className="py-2 px-5">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#065373] to-[#1a6e94] text-white flex items-center justify-center font-black text-[11px] shrink-0 shadow-xs">
+                          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#065373] to-[#1a6e94] text-white flex items-center justify-center font-bold text-[11px] shrink-0 shadow-xs">
                             {initials}
                           </div>
                           <div className="min-w-0 truncate">
                             <p
-                              className="font-bold text-slate-900 dark:text-white truncate text-xs"
+                              className="font-bold text-slate-900 dark:text-white truncate text-xs leading-tight"
                               title={m.nome}
                             >
                               {m.nome}
                             </p>
                             <p
-                              className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5"
+                              className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate leading-tight mt-0.5"
                               title={m.cargoOuCurso}
                             >
                               {m.cargoOuCurso}
@@ -443,11 +460,11 @@ export default function AdminDashboard() {
                         </div>
                       </td>
 
-                      {/* Col 2: Instituição ou Empresa (24%) — Entidade única vinculada sem duplicidade */}
-                      <td className="py-3 px-3">
+                      {/* Col 2: Instituição ou Empresa (22%) — Entidade única vinculada sem duplicidade */}
+                      <td className="py-2 px-3">
                         <div className="min-w-0">
                           <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold max-w-full truncate border ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-semibold max-w-full truncate border leading-tight ${
                               isGlobal
                                 ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
                                 : isEdu
@@ -468,49 +485,49 @@ export default function AdminDashboard() {
                         </div>
                       </td>
 
-                      {/* Col 3: E-mail (20%) */}
-                      <td className="py-3 px-3">
+                      {/* Col 3: E-mail (19%) */}
+                      <td className="py-2 px-3">
                         <p
-                          className="font-mono text-[11px] text-slate-600 dark:text-slate-300 truncate"
+                          className="font-mono text-[11px] text-slate-600 dark:text-slate-300 truncate leading-tight"
                           title={m.email}
                         >
                           {m.email}
                         </p>
                       </td>
 
-                      {/* Col 4: Vínculo (10%) — Alinhado ao centro */}
-                      <td className="py-3 px-3 text-center">
+                      {/* Col 4: Vínculo (11%) — Alinhado ao centro */}
+                      <td className="py-2 px-3 text-center">
                         <div className="flex items-center justify-center">
                           {m.tipo === 'COORDENADOR' && (
-                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-50 text-cyan-800 dark:bg-cyan-950/70 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800 whitespace-nowrap">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-50 text-cyan-800 dark:bg-cyan-950/70 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800 whitespace-nowrap leading-tight">
                               Coordenador
                             </span>
                           )}
                           {m.tipo === 'SUPERADMIN' && (
-                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-200 dark:border-purple-800 whitespace-nowrap">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-200 dark:border-purple-800 whitespace-nowrap leading-tight">
                               Super Admin
                             </span>
                           )}
                           {m.tipo === 'ESTAGIARIO' && (
-                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap leading-tight">
                               Estagiário
                             </span>
                           )}
                           {m.tipo === 'APRENDIZ' && (
-                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap leading-tight">
                               Aprendiz
                             </span>
                           )}
                         </div>
                       </td>
 
-                      {/* Col 5: Situação (9%) — Pills de largura padronizada e 100% alinhadas ao centro */}
-                      <td className="py-3 px-3 text-center">
+                      {/* Col 5: Situação (11%) — Pills de largura padronizada e 100% alinhadas ao centro */}
+                      <td className="py-2 px-3 text-center">
                         <div className="flex items-center justify-center">
                           {m.isStudent ? (
                             m.status === 'REGULAR' ? (
                               <span
-                                className="inline-flex items-center justify-center gap-1.5 w-[76px] py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800"
+                                className="inline-flex items-center justify-center gap-1.5 w-[76px] py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 leading-tight"
                                 title="Conformidade documental 100% regular"
                               >
                                 <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -518,7 +535,7 @@ export default function AdminDashboard() {
                               </span>
                             ) : (
                               <span
-                                className="inline-flex items-center justify-center gap-1.5 w-[76px] py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800"
+                                className="inline-flex items-center justify-center gap-1.5 w-[76px] py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 leading-tight"
                                 title={`Conformidade documental em ${m.conformidade}%`}
                               >
                                 <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -527,7 +544,7 @@ export default function AdminDashboard() {
                             )
                           ) : (
                             <span
-                              className="inline-flex items-center justify-center gap-1.5 w-[76px] py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800"
+                              className="inline-flex items-center justify-center gap-1.5 w-[76px] py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 leading-tight"
                               title="Conta de operador ativa no sistema"
                             >
                               <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -537,13 +554,13 @@ export default function AdminDashboard() {
                         </div>
                       </td>
 
-                      {/* Col 6: Dossiê / Ações (5%) — Coluna dedicada, centrada e sem cortes na borda */}
-                      <td className="py-3 px-3 text-center">
+                      {/* Col 6: Dossiê / Ações (9%) — Coluna dedicada, centrada e sem cortes na borda */}
+                      <td className="py-2 px-4 text-center">
                         <div className="flex items-center justify-center">
                           {m.isStudent ? (
                             <Link
                               href={`/coordenador/dossies?student=${m.id}`}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-[#065373] dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors inline-flex items-center justify-center"
+                              className="p-1 rounded-lg text-slate-400 hover:text-[#065373] dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors inline-flex items-center justify-center"
                               title={`Abrir Dossiê Documental de ${m.nome}`}
                             >
                               <ExternalLink className="w-4 h-4" />

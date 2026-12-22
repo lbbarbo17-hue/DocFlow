@@ -49,21 +49,21 @@ class SQLAlchemyInstituicaoRepository(IInstituicaoRepository):
 
     async def create(self, entity: Instituicao) -> Instituicao:
         self._session.add(entity)
-        await self._session.commit()
+        await self._session.flush()
         await self._session.refresh(entity)
         return entity
 
     async def update(self, entity: Instituicao) -> Instituicao:
-        await self._session.commit()
-        await self._session.refresh(entity)
-        return entity
+        merged = await self._session.merge(entity)
+        await self._session.flush()
+        return merged
 
     async def delete(self, entity_id: uuid.UUID, tenant_id: uuid.UUID) -> bool:
         entity = await self.get_by_id(entity_id=entity_id, tenant_id=tenant_id)
         if not entity:
             return False
         entity.ativo = False
-        await self._session.commit()
+        await self._session.flush()
         return True
 
 class SQLAlchemyEmpresaRepository(IEmpresaRepository):
@@ -110,19 +110,19 @@ class SQLAlchemyEmpresaRepository(IEmpresaRepository):
 
     async def create(self, entity: Empresa) -> Empresa:
         self._session.add(entity)
-        await self._session.commit()
+        await self._session.flush()
         await self._session.refresh(entity)
         return entity
 
     async def update(self, entity: Empresa) -> Empresa:
-        await self._session.commit()
-        await self._session.refresh(entity)
-        return entity
+        merged = await self._session.merge(entity)
+        await self._session.flush()
+        return merged
 
     async def delete(self, entity_id: uuid.UUID, tenant_id: uuid.UUID) -> bool:
         entity = await self.get_by_id(entity_id=entity_id, tenant_id=tenant_id)
         if not entity:
             return False
         entity.ativo = False
-        await self._session.commit()
+        await self._session.flush()
         return True

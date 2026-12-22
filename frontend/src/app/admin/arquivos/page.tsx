@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/context/AppContext';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 import {
   documentosApi,
   alunosApi,
@@ -62,6 +63,41 @@ export default function AdminArquivosCrudPage() {
 
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [copiedHash, setCopiedHash] = useState<string | null>(null);
+  const [rejectTargetDocId, setRejectTargetDocId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState<string>('');
+
+  const tipoDocOptions = useMemo<EnterpriseSelectOption[]>(
+    () => TIPOS_DOCUMENTO.map((t) => ({ value: t.value, label: t.label })),
+    []
+  );
+
+  const alunoOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      alunos.map((a) => ({
+        value: a.id,
+        label: `${a.nome} (${a.matricula || a.cpf})`,
+        keywords: `${a.cpf || ''} ${a.matricula || ''}`,
+      })),
+    [alunos]
+  );
+
+  const filterStatusOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Status: Todos' },
+      { value: 'PENDENTE', label: 'Pendente' },
+      { value: 'APROVADO', label: 'Aprovado' },
+      { value: 'RECUSADO', label: 'Recusado' },
+    ],
+    []
+  );
+
+  const filterTipoOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Tipo: Todos' },
+      ...TIPOS_DOCUMENTO.map((t) => ({ value: t.value, label: t.label })),
+    ],
+    []
+  );
 
   const loadConnections = useCallback(async () => {
     setIsCheckingConnections(true);
@@ -194,12 +230,24 @@ export default function AdminArquivosCrudPage() {
     }
   };
 
-  const handleValidateStatus = async (docId: string, novoStatus: 'APROVADO' | 'RECUSADO') => {
+  const handleValidateStatus = async (
+    docId: string,
+    novoStatus: 'APROVADO' | 'RECUSADO',
+    justificativa?: string
+  ) => {
+    if (novoStatus === 'RECUSADO' && !justificativa?.trim()) {
+      setToastMessage({
+        title: 'Justificativa obrigatória',
+        desc: 'Informe o motivo da recusa antes de confirmar.',
+        type: 'error',
+      });
+      return;
+    }
     setActionLoadingId(docId);
     try {
       const updated = await documentosApi.validate(docId, {
         status: novoStatus,
-        justificativa_recusa: novoStatus === 'RECUSADO' ? 'Recusado pelo administrador no painel de teste.' : undefined,
+        justificativa_recusa: novoStatus === 'RECUSADO' ? justificativa?.trim() : undefined,
       });
       setDocumentos((prev) => prev.map((d) => (d.id === docId ? updated : d)));
       setToastMessage({
@@ -207,6 +255,8 @@ export default function AdminArquivosCrudPage() {
         desc: `Documento marcado como ${novoStatus}.`,
         type: 'success',
       });
+      setRejectTargetDocId(null);
+      setRejectReason('');
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Falha ao atualizar status do documento.';
       setToastMessage({
@@ -415,40 +465,31 @@ export default function AdminArquivosCrudPage() {
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
               Tipo do Documento *
             </label>
-            <select
+            <EnterpriseSelect
+              ariaLabel="Tipo do Documento"
+              options={tipoDocOptions}
               value={selectedTipo}
-              onChange={(e) => setSelectedTipo(e.target.value)}
+              onChange={setSelectedTipo}
               disabled={isUploading}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#065373]"
-            >
-              {TIPOS_DOCUMENTO.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
               Vincular a Aluno Cadastrado *
             </label>
-            <select
+            <EnterpriseSelect
+              ariaLabel="Vincular a Aluno Cadastrado"
+              options={alunoOptions}
               value={selectedAlunoId}
-              onChange={(e) => setSelectedAlunoId(e.target.value)}
+              onChange={setSelectedAlunoId}
               disabled={isUploading || alunos.length === 0}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#065373]"
-            >
-              {alunos.length === 0 ? (
-                <option value="">Nenhum aluno encontrado no tenant</option>
-              ) : (
-                alunos.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.nome} ({a.matricula || a.cpf})
-                  </option>
-                ))
-              )}
-            </select>
+              searchable
+              searchPlaceholder="Buscar aluno por nome ou matrícula..."
+              placeholder={
+                alunos.length === 0 ? 'Nenhum aluno encontrado no tenant' : 'Selecione um aluno...'
+              }
+            />
           </div>
 
           <div className="md:col-span-3 flex justify-end pt-2">
@@ -483,33 +524,25 @@ export default function AdminArquivosCrudPage() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
-              <Filter className="w-3.5 h-3.5 text-slate-400" />
-              <select
+            <div className="w-full sm:w-auto sm:min-w-[165px]">
+              <EnterpriseSelect
+                ariaLabel="Filtrar por status"
+                size="sm"
+                leadingIcon={<Filter className="w-3.5 h-3.5" />}
+                options={filterStatusOptions}
                 value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="bg-transparent font-semibold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
-              >
-                <option value="ALL">Status: Todos</option>
-                <option value="PENDENTE">Pendente</option>
-                <option value="APROVADO">Aprovado</option>
-                <option value="RECUSADO">Recusado</option>
-              </select>
+                onChange={setFilterStatus}
+              />
             </div>
 
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
-              <select
+            <div className="w-full sm:w-auto sm:min-w-[205px]">
+              <EnterpriseSelect
+                ariaLabel="Filtrar por tipo de documento"
+                size="sm"
+                options={filterTipoOptions}
                 value={filterTipo}
-                onChange={(e) => setFilterTipo(e.target.value)}
-                className="bg-transparent font-semibold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
-              >
-                <option value="ALL">Tipo: Todos</option>
-                {TIPOS_DOCUMENTO.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setFilterTipo}
+              />
             </div>
 
             <input
@@ -638,7 +671,10 @@ export default function AdminArquivosCrudPage() {
 
                           <button
                             type="button"
-                            onClick={() => handleValidateStatus(doc.id, 'RECUSADO')}
+                            onClick={() => {
+                              setRejectTargetDocId(doc.id);
+                              setRejectReason('');
+                            }}
                             disabled={isOperating || doc.status === 'RECUSADO'}
                             className="p-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 cursor-pointer disabled:opacity-40"
                             title="Recusar Documento"
@@ -665,6 +701,52 @@ export default function AdminArquivosCrudPage() {
           </div>
         )}
       </div>
+
+      {rejectTargetDocId && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl w-full max-w-md p-6 space-y-4">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Recusar Documento com Justificativa
+            </h3>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="admin-reject-reason"
+                className="text-xs font-semibold text-slate-700 dark:text-slate-300 block"
+              >
+                Motivo da Recusa
+              </label>
+              <textarea
+                id="admin-reject-reason"
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Descreva o motivo da recusa para orientar a regularização..."
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setRejectTargetDocId(null);
+                  setRejectReason('');
+                }}
+                className="px-4 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={!rejectReason.trim() || actionLoadingId === rejectTargetDocId}
+                onClick={() => handleValidateStatus(rejectTargetDocId, 'RECUSADO', rejectReason)}
+                className="px-4 py-2 rounded-lg text-xs font-medium bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50 cursor-pointer"
+              >
+                Confirmar Recusa
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

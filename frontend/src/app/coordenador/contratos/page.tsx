@@ -1,16 +1,20 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
-import { contratosApi, ContratoResponse } from '@/lib/api';
-import Link from 'next/link';
+import { ApiError, contratosApi, ContratoResponse } from '@/lib/api';
+import { EtapaContrato } from '@/lib/types';
 import {
   RefreshCw,
   CheckCircle2,
   Calendar,
   DollarSign,
   Loader2,
+  Building2,
+  GraduationCap,
 } from 'lucide-react';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 function formatDate(dateStr: string): string {
   if (!dateStr) return dateStr;
@@ -32,19 +36,91 @@ function isContractExpired(dataFim: string): boolean {
   return new Date(dataFim) < new Date();
 }
 
-export default function ContratosPage() {
-  const { allStudentsList, setToastMessage } = useApp();
+const ETAPAS: Array<{ value: EtapaContrato; label: string }> = [
+  { value: 'CONTRATACAO', label: 'Em Contratação' },
+  { value: 'VIGENTE', label: 'Vigente' },
+  { value: 'RENOVACAO', label: 'Em Renovação / Aditivo' },
+  { value: 'ENCERRADO', label: 'Encerrado' },
+  { value: 'RESCINDIDO', label: 'Rescindido' },
+];
+
+const isUuid = (val?: string | null) =>
+  Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+
+function ContratosContent() {
+  const searchParams = useSearchParams();
+  const studentParam = searchParams.get('student') || '';
+
+  const {
+    allStudentsList,
+    instituicoes,
+    empresas,
+    syncStudentContrato,
+    setToastMessage,
+  } = useApp();
   const [contratos, setContratos] = useState<ContratoResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const [contratoAlunoId, setContratoAlunoId] = useState<string>('');
   const [contratoNumero, setContratoNumero] = useState<string>('');
+  const [etapa, setEtapa] = useState<EtapaContrato>('CONTRATACAO');
+  const [instituicaoId, setInstituicaoId] = useState<string>('');
+  const [empresaId, setEmpresaId] = useState<string | null>(null);
+  const [observacoesContratacao, setObservacoesContratacao] = useState<string>('');
   const [contratoInicio, setContratoInicio] = useState<string>(
     new Date().toISOString().split('T')[0]
   );
   const [contratoFim, setContratoFim] = useState<string>('2026-12-15');
   const [contratoBolsa, setContratoBolsa] = useState<string>('1650');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const selectedStudent = allStudentsList.find((s) => s.id === contratoAlunoId);
+
+  const studentOptions = useMemo<EnterpriseSelectOption[]>(
+    () =>
+      allStudentsList.map((s) => ({
+        value: s.id,
+        label: `${s.nome} (${s.matricula})`,
+        keywords: `${s.cpf || ''} ${s.matricula || ''}`,
+        badge: s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário',
+        badgeTone: s.tipoVinculo === 'APRENDIZ' ? 'aprendiz' : 'estagiario',
+      })),
+    [allStudentsList]
+  );
+
+  const instituicaoOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: '', label: 'Sem instituição vinculada', keywords: 'sem vinculo nenhuma' },
+      ...instituicoes.map((inst) => ({
+        value: inst.id,
+        label: inst.razaoSocial,
+        keywords: `${inst.cnpj || ''} ${inst.cidade || ''}`,
+      })),
+    ],
+    [instituicoes]
+  );
+
+  const empresaOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: '', label: 'Empresa não vinculada', keywords: 'sem vinculo nenhuma' },
+      ...empresas.map((emp) => ({
+        value: emp.id,
+        label: emp.razaoSocial,
+        keywords: `${emp.nomeFantasia || ''} ${emp.cnpj || ''} ${emp.cidade || ''} ${emp.cidadeUf || ''}`,
+      })),
+    ],
+    [empresas]
+  );
+
+  const etapaOptions = useMemo<EnterpriseSelectOption[]>(
+    () => ETAPAS.map((item) => ({ value: item.value, label: item.label })),
+    []
+  );
+
+  const etapaCardOptions = useMemo<EnterpriseSelectOption[]>(
+    () => ETAPAS.map((item) => ({ value: item.value, label: `Etapa: ${item.label}` })),
+    []
+  );
 
   const loadContratos = async () => {
     setIsLoading(true);
@@ -61,12 +137,42 @@ export default function ContratosPage() {
     loadContratos();
   }, []);
 
+  useEffect(() => {
+    if (!studentParam) return;
+    const matched = allStudentsList.find((s) => s.id === studentParam);
+    if (matched) {
+      setContratoAlunoId(matched.id);
+      setInstituicaoId(matched.instituicaoId || '');
+      setEmpresaId(matched.empresaId || null);
+      if (matched.dataAdmissao) {
+        setContratoInicio(matched.dataAdmissao);
+      }
+    }
+  }, [studentParam, allStudentsList]);
+
+  const handleSelectAluno = (id: string) => {
+    setContratoAlunoId(id);
+    const st = allStudentsList.find((s) => s.id === id);
+    if (st) {
+      setInstituicaoId(st.instituicaoId || '');
+      setEmpresaId(st.empresaId || null);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!contratoAlunoId || !contratoNumero.trim() || !contratoInicio || !contratoFim) {
       setToastMessage({
         title: 'Campos obrigatórios',
-        desc: 'Selecione o estudante e preencha todos os campos.',
+        desc: 'Selecione o estudante e preencha número do contrato e vigência.',
+        type: 'error',
+      });
+      return;
+    }
+    if (contratoInicio > contratoFim) {
+      setToastMessage({
+        title: 'Vigência inválida',
+        desc: 'A data de início não pode ser posterior à data de término.',
         type: 'error',
       });
       return;
@@ -77,98 +183,173 @@ export default function ContratosPage() {
       const novo = await contratosApi.create({
         aluno_id: contratoAlunoId,
         numero_contrato: contratoNumero.trim(),
+        tipo_vinculo: selectedStudent?.tipoVinculo,
+        etapa,
+        instituicao_id: isUuid(instituicaoId) ? instituicaoId : undefined,
+        empresa_id: isUuid(empresaId) ? (empresaId as string) : undefined,
+        observacoes_contratacao: observacoesContratacao.trim() || undefined,
         data_inicio: contratoInicio,
         data_fim: contratoFim,
         valor_bolsa: isNaN(bolsaNum) ? undefined : bolsaNum,
       });
       setContratos((prev) => [novo, ...prev]);
+      syncStudentContrato(novo);
       setToastMessage({
         title: 'Contrato registrado',
-        desc: contratoNumero.trim(),
+        desc: `${contratoNumero.trim()} (${ETAPAS.find((item) => item.value === etapa)?.label || etapa})`,
         type: 'success',
       });
       setContratoNumero('');
       setContratoAlunoId('');
+      setInstituicaoId('');
+      setEmpresaId(null);
+      setObservacoesContratacao('');
       setContratoInicio(new Date().toISOString().split('T')[0]);
       setContratoFim('2026-12-15');
       setContratoBolsa('1650');
-    } catch {
+    } catch (err) {
       setToastMessage({
         title: 'Erro ao registrar contrato',
-        desc: 'Verifique os dados e tente novamente.',
+        desc: err instanceof ApiError ? err.message : 'Verifique os dados e tente novamente.',
         type: 'error',
       });
     }
     setIsSubmitting(false);
   };
 
-  const getStudentName = (alunoId: string): string => {
-    const s = allStudentsList.find((st) => st.id === alunoId);
-    return s ? s.nome : alunoId;
+  const handleChangeEtapa = async (contratoId: string, novaEtapa: EtapaContrato) => {
+    try {
+      const updated = await contratosApi.update(contratoId, { etapa: novaEtapa });
+      setContratos((prev) => prev.map((c) => (c.id === contratoId ? updated : c)));
+      syncStudentContrato(updated);
+      setToastMessage({
+        title: 'Etapa atualizada',
+        desc: `Contrato movido para ${ETAPAS.find((e) => e.value === novaEtapa)?.label || novaEtapa}.`,
+        type: 'success',
+      });
+    } catch (err) {
+      setToastMessage({
+        title: 'Erro ao atualizar etapa',
+        desc: err instanceof ApiError ? err.message : 'Não foi possível alterar a etapa.',
+        type: 'error',
+      });
+    }
   };
 
+  const getStudentInfo = (alunoId: string) => {
+    return allStudentsList.find((st) => st.id === alunoId);
+  };
+
+  const getInstName = (id?: string | null) =>
+    instituicoes.find((i) => i.id === id)?.razaoSocial;
+  const getEmpName = (id?: string | null) =>
+    empresas.find((e) => e.id === id)?.razaoSocial;
+
   return (
-    <div className="max-w-4xl mx-auto py-2 px-2 sm:px-0 animate-fadeIn space-y-6">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 mb-6 flex items-center justify-between shadow-sm">
+    <div className="space-y-6 animate-fadeIn">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 flex items-center justify-between shadow-sm">
         <h1 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white">
-          Contratos & TCE
+          Gestão de Contratos & Etapas da Contratação
         </h1>
-        <Link
-          href="/coordenador/dossies"
-          className="bg-[#085078] hover:bg-[#063f60] text-white text-sm font-medium px-4 py-2.5 rounded-lg transition-colors shadow-sm inline-flex items-center gap-2"
-        >
-          Ver Aprendizes
-        </Link>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-5">
           <div>
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Registrar Novo Contrato / TCE
+              Registrar Contrato / Etapa de Contratação
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Vincule um contrato a um estudante já cadastrado.
-            </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
             <div>
-              <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1.5">
+              <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                 Estudante
               </label>
-              <select
-                required
+              <EnterpriseSelect
+                ariaLabel="Estudante"
+                options={studentOptions}
                 value={contratoAlunoId}
-                onChange={(e) => setContratoAlunoId(e.target.value)}
-                className="w-full bg-slate-50/50 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 hover:border-slate-400 rounded-lg px-3.5 py-2.5 text-slate-950 dark:text-white font-medium focus:outline-none focus:border-[#085078] focus:bg-white dark:focus:bg-slate-900 transition-all cursor-pointer"
-              >
-                <option value="">Selecione o estudante...</option>
-                {allStudentsList.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nome} — {s.matricula}
-                  </option>
-                ))}
-              </select>
+                onChange={handleSelectAluno}
+                searchable
+                searchPlaceholder="Buscar estudante por nome ou matrícula..."
+                emptyMessage="Nenhum estudante encontrado."
+                placeholder="Selecione o estudante..."
+              />
             </div>
 
-            <div>
-              <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1.5">
-                Número do Contrato / TCE
-              </label>
-              <input
-                type="text"
-                required
-                value={contratoNumero}
-                onChange={(e) => setContratoNumero(e.target.value)}
-                placeholder="Ex: TCE-2026-042 ou APREND-2026-0199"
-                className="w-full bg-slate-50/50 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 hover:border-slate-400 rounded-lg px-3.5 py-2.5 font-mono text-slate-950 dark:text-white placeholder:text-slate-500 font-medium focus:outline-none focus:border-[#085078] focus:bg-white dark:focus:bg-slate-900 transition-all"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">
+              <div>
+                <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
+                  {selectedStudent?.tipoVinculo === 'APRENDIZ'
+                    ? 'Nº Contrato de Aprendizagem'
+                    : selectedStudent?.tipoVinculo === 'ESTAGIARIO'
+                    ? 'Número do TCE'
+                    : 'Número do Contrato / TCE'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={contratoNumero}
+                  onChange={(e) => setContratoNumero(e.target.value)}
+                  placeholder={
+                    selectedStudent?.tipoVinculo === 'APRENDIZ'
+                      ? 'Ex: APREND-2026-001'
+                      : 'Ex: TCE-2026-042'
+                  }
+                  className="w-full h-10 bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 font-mono text-slate-950 dark:text-white focus:outline-none focus:border-[#085078]"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
+                  Etapa da Contratação
+                </label>
+                <EnterpriseSelect
+                  ariaLabel="Etapa da Contratação"
+                  options={etapaOptions}
+                  value={etapa}
+                  onChange={(val) => setEtapa(val as EtapaContrato)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">
+              <div>
+                <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
+                  Instituição de Ensino (independente)
+                </label>
+                <EnterpriseSelect
+                  ariaLabel="Instituição de Ensino"
+                  options={instituicaoOptions}
+                  value={instituicaoId}
+                  onChange={setInstituicaoId}
+                  searchable
+                  searchPlaceholder="Buscar instituição..."
+                  placeholder="Selecionar instituição..."
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
+                  Empresa Concedente (independente)
+                </label>
+                <EnterpriseSelect
+                  ariaLabel="Empresa Concedente"
+                  options={empresaOptions}
+                  value={empresaId ?? ''}
+                  onChange={(val) => setEmpresaId(val || null)}
+                  searchable
+                  searchPlaceholder="Buscar empresa..."
+                  emptyMessage="Nenhuma empresa encontrada."
+                  placeholder="Selecionar empresa..."
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1.5">
+                <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                   Data de Início
                 </label>
                 <input
@@ -176,12 +357,12 @@ export default function ContratosPage() {
                   required
                   value={contratoInicio}
                   onChange={(e) => setContratoInicio(e.target.value)}
-                  className="w-full bg-slate-50/50 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 hover:border-slate-400 rounded-lg px-3.5 py-2.5 text-slate-950 dark:text-white font-medium focus:outline-none focus:border-[#085078] focus:bg-white dark:focus:bg-slate-900 transition-all"
+                  className="w-full h-10 bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-slate-950 dark:text-white focus:outline-none focus:border-[#085078]"
                 />
               </div>
 
               <div>
-                <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1.5">
+                <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                   Data de Término
                 </label>
                 <input
@@ -189,14 +370,18 @@ export default function ContratosPage() {
                   required
                   value={contratoFim}
                   onChange={(e) => setContratoFim(e.target.value)}
-                  className="w-full bg-slate-50/50 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 hover:border-slate-400 rounded-lg px-3.5 py-2.5 text-slate-950 dark:text-white font-medium focus:outline-none focus:border-[#085078] focus:bg-white dark:focus:bg-slate-900 transition-all"
+                  className="w-full h-10 bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-slate-950 dark:text-white focus:outline-none focus:border-[#085078]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1.5">
-                Bolsa-Auxílio (R$)
+              <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
+                {selectedStudent?.tipoVinculo === 'APRENDIZ'
+                  ? 'Salário / Bolsa (R$)'
+                  : selectedStudent?.tipoVinculo === 'ESTAGIARIO'
+                  ? 'Bolsa-Auxílio (R$)'
+                  : 'Bolsa / Remuneração (R$)'}
               </label>
               <input
                 type="text"
@@ -204,11 +389,24 @@ export default function ContratosPage() {
                 value={contratoBolsa}
                 onChange={(e) => setContratoBolsa(e.target.value)}
                 placeholder="Ex: 1650.00"
-                className="w-full bg-slate-50/50 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 hover:border-slate-400 rounded-lg px-3.5 py-2.5 font-mono text-slate-950 dark:text-white placeholder:text-slate-500 font-medium focus:outline-none focus:border-[#085078] focus:bg-white dark:focus:bg-slate-900 transition-all"
+                className="w-full h-10 bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 font-mono text-slate-950 dark:text-white focus:outline-none focus:border-[#085078]"
               />
             </div>
 
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+            <div>
+              <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
+                Observações da Contratação (opcional)
+              </label>
+              <textarea
+                rows={2}
+                value={observacoesContratacao}
+                onChange={(e) => setObservacoesContratacao(e.target.value)}
+                placeholder="Anotações sobre contratação, aditivos ou pendências do vínculo..."
+                className="w-full bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-slate-950 dark:text-white focus:outline-none focus:border-[#085078]"
+              />
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
               <button
                 type="submit"
                 disabled={isSubmitting}
@@ -229,14 +427,9 @@ export default function ContratosPage() {
 
         <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Contratos Registrados
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {contratos.length} contrato{contratos.length !== 1 ? 's' : ''} encontrado{contratos.length !== 1 ? 's' : ''}
-              </p>
-            </div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              Contratos Registrados ({contratos.length})
+            </h2>
             <button
               type="button"
               onClick={loadContratos}
@@ -257,28 +450,40 @@ export default function ContratosPage() {
               Nenhum contrato registrado ainda.
             </div>
           ) : (
-            <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+            <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
               {contratos.map((c) => {
                 const expired = isContractExpired(c.data_fim);
                 const expiring = !expired && isContractExpiringSoon(c.data_fim);
+                const stInfo = getStudentInfo(c.aluno_id);
+                const vinculo = c.tipo_vinculo || stInfo?.tipoVinculo;
+                const instLabel = getInstName(c.instituicao_id) || stInfo?.instituicao;
+                const empLabel = getEmpName(c.empresa_id) || stInfo?.empresa;
+
                 return (
                   <div
                     key={c.id}
-                    className={`p-3.5 rounded-lg border text-xs bg-white dark:bg-slate-900 ${
+                    className={`p-4 rounded-lg border text-xs bg-white dark:bg-slate-900 space-y-2.5 ${
                       expired
-                        ? 'border-rose-500/70 dark:border-rose-500/70'
+                        ? 'border-rose-500/70'
                         : expiring
-                        ? 'border-amber-500/70 dark:border-amber-500/70'
+                        ? 'border-amber-500/70'
                         : 'border-slate-200 dark:border-slate-800'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-bold font-mono text-slate-900 dark:text-white truncate">
-                          {c.numero_contrato}
-                        </p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="font-bold font-mono text-slate-900 dark:text-white">
+                            {c.numero_contrato}
+                          </p>
+                          {vinculo && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#085078]/10 text-[#085078] dark:text-cyan-300">
+                              {vinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário'}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-slate-600 dark:text-slate-300 mt-0.5 font-medium truncate">
-                          {getStudentName(c.aluno_id)}
+                          {stInfo ? stInfo.nome : c.aluno_id}
                         </p>
                       </div>
                       <span
@@ -294,23 +499,47 @@ export default function ContratosPage() {
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-3 mt-2.5 text-[11px] text-slate-500 dark:text-slate-400 flex-wrap">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="w-3 h-3 shrink-0" />
-                        {formatDate(c.data_inicio)} — {formatDate(c.data_fim)}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="flex items-center gap-1 truncate">
+                        <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{instLabel || 'Instituição não vinculada'}</span>
                       </span>
-                      {c.valor_bolsa && (
-                        <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-semibold">
-                          <DollarSign className="w-3 h-3 shrink-0" />
-                          R$ {c.valor_bolsa}
+                      <span className="flex items-center gap-1 truncate">
+                        <Building2 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{empLabel || 'Empresa não vinculada'}</span>
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="flex items-center gap-1">
+                          <Calendar className="w-3 h-3 shrink-0" />
+                          {formatDate(c.data_inicio)} — {formatDate(c.data_fim)}
                         </span>
-                      )}
-                      {c.ativo && (
-                        <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                          <CheckCircle2 className="w-3 h-3 shrink-0" />
-                          Ativo
-                        </span>
-                      )}
+                        {c.valor_bolsa && (
+                          <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-semibold">
+                            <DollarSign className="w-3 h-3 shrink-0" />
+                            R$ {c.valor_bolsa}
+                          </span>
+                        )}
+                        {c.ativo && (
+                          <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            Ativo
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="w-full sm:w-auto sm:min-w-[215px] shrink-0">
+                        <EnterpriseSelect
+                          ariaLabel="Etapa do contrato"
+                          size="sm"
+                          menuAlign="right"
+                          options={etapaCardOptions}
+                          value={c.etapa || 'CONTRATACAO'}
+                          onChange={(val) => handleChangeEtapa(c.id, val as EtapaContrato)}
+                        />
+                      </div>
                     </div>
                   </div>
                 );
@@ -320,5 +549,20 @@ export default function ContratosPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ContratosPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-12 text-center flex flex-col items-center justify-center space-y-2 text-slate-700 dark:text-slate-300 font-medium">
+          <Loader2 className="w-6 h-6 animate-spin text-[#085078] dark:text-cyan-400" />
+          <span className="text-xs">Carregando contratos...</span>
+        </div>
+      }
+    >
+      <ContratosContent />
+    </Suspense>
   );
 }

@@ -10,16 +10,23 @@ import {
   RefreshCw,
   Eye,
   FileCheck2,
+  Lock,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { DocumentItem } from '@/lib/types';
+import { formatDeadlineBr } from '@/lib/utils';
+import {
+  canStudentUploadDocument,
+  formatSolicitacaoTitulo,
+  getSituacaoPrazoBadge,
+} from '@/domains/solicitacoes/domain/solicitacaoRules';
 
 interface StudentHealthCardProps {
   onUploadClick?: (doc: DocumentItem) => void;
 }
 
 export default function StudentHealthCard({ onUploadClick }: StudentHealthCardProps) {
-  const { student } = useApp();
+  const { student, solicitacoes } = useApp();
 
   const documents = student?.documentos || [];
   const totalDocs = documents.length;
@@ -96,6 +103,16 @@ export default function StudentHealthCard({ onUploadClick }: StudentHealthCardPr
                 doc.status === 'EXPIRADO' ||
                 doc.status === 'VENCENDO' ||
                 (doc.diasParaVencer !== undefined && doc.diasParaVencer <= 30);
+              const uploadPermission = canStudentUploadDocument(
+                doc,
+                student.id,
+                student.tipoVinculo,
+                solicitacoes
+              );
+              const solicitacaoAtiva = uploadPermission.solicitacao;
+              const situacaoBadge = solicitacaoAtiva
+                ? getSituacaoPrazoBadge(solicitacaoAtiva.situacaoPrazo)
+                : null;
 
               // Borda na esquerda (border-l-4) colorida em harmonia com a badge de status de cada documento
               const urgencyBorder = isRejected
@@ -116,7 +133,7 @@ export default function StudentHealthCard({ onUploadClick }: StudentHealthCardPr
                   {/* Container flex à esquerda (flex flex-col gap-1) para texto e badge */}
                   <div className="flex flex-col gap-1 min-w-0 flex-1 pr-3">
                     <p className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
-                      {doc.nomeExibicao}
+                      {formatSolicitacaoTitulo(doc.nomeExibicao)}
                     </p>
 
                     <div className="flex items-center gap-2 flex-wrap">
@@ -155,6 +172,14 @@ export default function StudentHealthCard({ onUploadClick }: StudentHealthCardPr
                           Pendente
                         </span>
                       )}
+
+                      {solicitacaoAtiva && situacaoBadge && (
+                        <span
+                          className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border ${situacaoBadge.className}`}
+                        >
+                          {situacaoBadge.label} ({formatDeadlineBr(solicitacaoAtiva.prazoLimite)})
+                        </span>
+                      )}
                     </div>
 
                     {isRejected && doc.justificativaRecusa && (
@@ -163,7 +188,7 @@ export default function StudentHealthCard({ onUploadClick }: StudentHealthCardPr
                           <strong className="font-bold text-rose-600 dark:text-rose-400">
                             Motivo da recusa:{' '}
                           </strong>
-                          <span>{doc.justificativaRecusa}</span>
+                          <span>{formatSolicitacaoTitulo(doc.justificativaRecusa)}</span>
                         </p>
                       </div>
                     )}
@@ -171,7 +196,7 @@ export default function StudentHealthCard({ onUploadClick }: StudentHealthCardPr
 
                   {/* Botão alinhado perfeitamente à direita */}
                   <div className="shrink-0 flex items-center justify-end">
-                    {isRejected && (
+                    {isRejected && uploadPermission.allowed && (
                       <button
                         type="button"
                         onClick={() => onUploadClick?.(doc)}
@@ -183,7 +208,7 @@ export default function StudentHealthCard({ onUploadClick }: StudentHealthCardPr
                       </button>
                     )}
 
-                    {isExpiring && !isRejected && (
+                    {isExpiring && !isRejected && uploadPermission.allowed && (
                       <button
                         type="button"
                         onClick={() => onUploadClick?.(doc)}
@@ -195,16 +220,26 @@ export default function StudentHealthCard({ onUploadClick }: StudentHealthCardPr
                       </button>
                     )}
 
-                    {isPending && (
+                    {isPending && uploadPermission.allowed && (
                       <button
                         type="button"
                         onClick={() => onUploadClick?.(doc)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-300/80 dark:border-slate-700/50 active:scale-95 transition-all shadow-2xs cursor-pointer"
-                        title="Enviar documento"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#085078] hover:bg-[#063c5a] active:scale-95 transition-all shadow-2xs cursor-pointer"
+                        title="Enviar documento solicitado"
                       >
                         <span>Enviar</span>
-                        <Upload className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
+                        <Upload className="w-3.5 h-3.5" />
                       </button>
+                    )}
+
+                    {(isPending || isExpiring || isRejected) && !uploadPermission.allowed && (
+                      <span
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                        title={uploadPermission.reason}
+                      >
+                        <Lock className="w-3 h-3" />
+                        <span>Aguardando solicitação</span>
+                      </span>
                     )}
 
                     {(isInReview || isApproved) && (

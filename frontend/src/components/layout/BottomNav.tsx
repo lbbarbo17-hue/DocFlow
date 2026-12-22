@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
-import { LayoutGrid, FileText, UploadCloud, User } from 'lucide-react';
+import { getBottomNavItems } from '@/shared/config/navigation';
 
 export default function BottomNav() {
   const pathname = usePathname();
@@ -16,87 +16,7 @@ export default function BottomNav() {
       ).length
     : 0;
 
-  // Definição dos itens de navegação móvel de acordo com o papel do usuário
-  const getNavItems = () => {
-    if (currentRole === 'COORDENADOR') {
-      return [
-        {
-          label: 'Início',
-          href: '/coordenador',
-          icon: LayoutGrid,
-        },
-        {
-          label: 'Aprendizes',
-          href: '/coordenador/dossies',
-          icon: FileText,
-          hasBadge: false,
-        },
-        {
-          label: 'Cadastro',
-          href: '/coordenador/cadastro',
-          icon: UploadCloud,
-        },
-        {
-          label: 'Perfil',
-          href: '/perfil',
-          icon: User,
-        },
-      ];
-    }
-
-    if (currentRole === 'SUPERADMIN') {
-      return [
-        {
-          label: 'Início',
-          href: '/admin',
-          icon: LayoutGrid,
-        },
-        {
-          label: 'Documentos',
-          href: '/admin/arquivos',
-          icon: FileText,
-          hasBadge: false,
-        },
-        {
-          label: 'Enviar',
-          href: '/admin/coordenadores',
-          icon: UploadCloud,
-        },
-        {
-          label: 'Perfil',
-          href: '/perfil',
-          icon: User,
-        },
-      ];
-    }
-
-    // Padrão: Aprendiz / Estudante
-    return [
-      {
-        label: 'Início',
-        href: '/estudante',
-        icon: LayoutGrid,
-      },
-      {
-        label: 'Documentos',
-        href: '/estudante/checklist',
-        icon: FileText,
-        hasBadge: pendingDocsCount > 0,
-      },
-      {
-        label: 'Enviar',
-        href: '/estudante/enviar',
-        icon: UploadCloud,
-      },
-      {
-        label: 'Perfil',
-        href: '/perfil',
-        icon: User,
-      },
-    ];
-  };
-
-  const navItems = getNavItems();
+  const navItems = getBottomNavItems(currentRole, pendingDocsCount);
 
   return (
     <nav
@@ -106,10 +26,7 @@ export default function BottomNav() {
       <div className="grid grid-cols-4 w-full items-center gap-1 max-w-md mx-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isDashboard =
-            item.href === '/estudante' ||
-            item.href === '/coordenador' ||
-            item.href === '/admin';
+          const isDashboard = Boolean(item.isHome);
           const isActive = isDashboard
             ? pathname === item.href
             : pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
@@ -126,7 +43,7 @@ export default function BottomNav() {
             >
               <div className="relative">
                 <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.2]' : 'stroke-[1.8]'}`} />
-                {item.hasBadge && (
+                {item.hasAlert && (
                   <span
                     className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 rounded-full border-2 border-white dark:border-slate-900"
                     title="Existem documentos pendentes"

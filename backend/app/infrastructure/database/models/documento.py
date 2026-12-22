@@ -4,7 +4,7 @@ from typing import Optional, TYPE_CHECKING
 from sqlalchemy import String, BigInteger, Date, Text, ForeignKey, Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from app.domain.enums import TipoDocumento, StatusDocumento
+from app.domain.enums import TipoDocumento, StatusDocumento, FaseDocumentoContrato
 from app.infrastructure.database.models.base import Base, UUIDPrimaryKeyMixin, TimestampMixin, TenantScopedMixin
 
 if TYPE_CHECKING:
@@ -25,6 +25,23 @@ class Documento(Base, UUIDPrimaryKeyMixin, TimestampMixin, TenantScopedMixin):
         ForeignKey("alunos.id", ondelete="CASCADE"),
         nullable=False,
         index=True
+    )
+    contrato_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("contratos.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True
+    )
+    solicitacao_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("solicitacoes_documentos.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True
+    )
+    fase_contrato: Mapped[FaseDocumentoContrato] = mapped_column(
+        SQLEnum(FaseDocumentoContrato, name="fase_documento_contrato_enum", native_enum=True),
+        default=FaseDocumentoContrato.CONTRATACAO,
+        nullable=False
     )
     tipo: Mapped[TipoDocumento] = mapped_column(
         SQLEnum(TipoDocumento, name="tipo_documento_enum", native_enum=True),

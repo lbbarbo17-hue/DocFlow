@@ -1,3 +1,5 @@
+import { isPublicAuthRoute } from '@/shared/config/navigation';
+
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   (process.env.NODE_ENV === 'production'
@@ -19,6 +21,10 @@ export function clearAuthSession(): void {
   localStorage.removeItem('docflow_access_token');
   localStorage.removeItem('docflow_tenant_id');
   localStorage.removeItem('docflow_current_user');
+  localStorage.removeItem('docflow_user_role');
+  localStorage.removeItem('docflow_current_role');
+  localStorage.removeItem('docflow_current_student_id');
+  localStorage.removeItem('docflow_student_data');
 }
 
 export function getTenantId(): string | null {
@@ -53,6 +59,9 @@ export interface DocumentoResponse {
   id: string;
   tenant_id: string;
   aluno_id: string;
+  contrato_id?: string | null;
+  solicitacao_id?: string | null;
+  fase_contrato?: 'CONTRATACAO' | 'DURANTE_CONTRATO';
   tipo: string;
   storage_path: string;
   file_hash: string;
@@ -189,7 +198,10 @@ export async function apiRequest<T>(
 
   if (response.status === 401) {
     clearAuthSession();
-    if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+    if (
+      typeof window !== 'undefined' &&
+      !isPublicAuthRoute(window.location.pathname)
+    ) {
       window.location.href = '/login';
     }
   }
@@ -443,7 +455,7 @@ export const alunosApi = {
       tipo_vinculo?: 'APRENDIZ' | 'ESTAGIARIO';
       status?: string;
       instituicao_id?: string;
-      empresa_id?: string;
+      empresa_id?: string | null;
       turma_id?: string;
       dados_aprendiz?: DadosAprendizApi;
       dados_estagiario?: DadosEstagiarioApi;
@@ -467,6 +479,9 @@ export interface ContratoResponse {
   empresa_id?: string | null;
   instituicao_id?: string | null;
   numero_contrato: string;
+  tipo_vinculo?: 'APRENDIZ' | 'ESTAGIARIO' | null;
+  etapa?: 'CONTRATACAO' | 'VIGENTE' | 'RENOVACAO' | 'ENCERRADO' | 'RESCINDIDO';
+  observacoes_contratacao?: string | null;
   data_inicio: string;
   data_fim: string;
   valor_bolsa?: string | number | null;
@@ -490,6 +505,9 @@ export const contratosApi = {
     valor_bolsa?: number;
     empresa_id?: string;
     instituicao_id?: string;
+    tipo_vinculo?: 'APRENDIZ' | 'ESTAGIARIO';
+    etapa?: 'CONTRATACAO' | 'VIGENTE' | 'RENOVACAO' | 'ENCERRADO' | 'RESCINDIDO';
+    observacoes_contratacao?: string;
   }): Promise<ContratoResponse> => {
     return apiRequest<ContratoResponse>('/contratos', {
       method: 'POST',
@@ -506,10 +524,211 @@ export const contratosApi = {
       data_fim?: string;
       valor_bolsa?: number;
       numero_contrato?: string;
+      etapa?: 'CONTRATACAO' | 'VIGENTE' | 'RENOVACAO' | 'ENCERRADO' | 'RESCINDIDO';
+      empresa_id?: string | null;
+      instituicao_id?: string;
+      observacoes_contratacao?: string;
     }
   ): Promise<ContratoResponse> => {
     return apiRequest<ContratoResponse>(`/contratos/${contratoId}`, {
       method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+export interface SolicitacaoResponse {
+  id: string;
+  tenant_id: string;
+  aluno_id: string;
+  contrato_id?: string | null;
+  criado_por_user_id?: string | null;
+  criado_por_nome?: string | null;
+  tipo_documento: string;
+  fase_contrato: 'CONTRATACAO' | 'DURANTE_CONTRATO';
+  titulo: string;
+  descricao?: string | null;
+  prazo_limite: string;
+  status: 'PENDENTE' | 'ENVIADO' | 'RECUSADO' | 'CONCLUIDO' | 'CANCELADO';
+  situacao_prazo:
+    | 'PENDENTE'
+    | 'PROXIMO_PRAZO'
+    | 'ATRASADO'
+    | 'ENVIADO'
+    | 'RECUSADO_REENVIO'
+    | 'CONCLUIDO'
+    | 'CANCELADO';
+  pode_enviar: boolean;
+  documento_id?: string | null;
+  enviado_em?: string | null;
+  entregue_em_atraso?: boolean | null;
+  situacao_entrega?: 'NO_PRAZO' | 'EM_ATRASO' | null;
+  justificativa_recusa?: string | null;
+  historico_prazos: Array<{
+    evento: string;
+    prazo_limite: string;
+    ator: string;
+    detalhe?: string | null;
+    situacao_entrega?: 'NO_PRAZO' | 'EM_ATRASO';
+    enviado_em?: string;
+    registrado_em: string;
+  }>;
+  created_at: string;
+  updated_at: string;
+}
+
+export const solicitacoesApi = {
+  list: async (params?: {
+    aluno_id?: string;
+    turma_id?: string;
+    tipo_vinculo?: 'APRENDIZ' | 'ESTAGIARIO';
+  }): Promise<SolicitacaoResponse[]> => {
+    const query = new URLSearchParams();
+    if (params?.aluno_id) query.set('aluno_id', params.aluno_id);
+    if (params?.turma_id) query.set('turma_id', params.turma_id);
+    if (params?.tipo_vinculo) query.set('tipo_vinculo', params.tipo_vinculo);
+    const qs = query.toString();
+    return apiRequest<SolicitacaoResponse[]>(`/solicitacoes${qs ? `?${qs}` : ''}`);
+  },
+  listByAluno: async (alunoId: string): Promise<SolicitacaoResponse[]> => {
+    return apiRequest<SolicitacaoResponse[]>(`/solicitacoes/aluno/${alunoId}`);
+  },
+  create: async (payload: {
+    aluno_id?: string;
+    turma_id?: string;
+    tipo_vinculo?: 'APRENDIZ' | 'ESTAGIARIO';
+    contrato_id?: string;
+    tipo_documento: string;
+    fase_contrato: 'CONTRATACAO' | 'DURANTE_CONTRATO';
+    titulo: string;
+    descricao?: string;
+    prazo_limite: string;
+  }): Promise<SolicitacaoResponse[]> => {
+    return apiRequest<SolicitacaoResponse[]>('/solicitacoes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  updatePrazo: async (
+    solicitacaoId: string,
+    payload: { prazo_limite: string; motivo?: string }
+  ): Promise<SolicitacaoResponse> => {
+    return apiRequest<SolicitacaoResponse>(`/solicitacoes/${solicitacaoId}/prazo`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+  cancel: async (
+    solicitacaoId: string,
+    payload: { motivo?: string } = {}
+  ): Promise<SolicitacaoResponse> => {
+    return apiRequest<SolicitacaoResponse>(`/solicitacoes/${solicitacaoId}/cancelar`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+export interface AssinaturaCicloResponse {
+  id: string;
+  tenant_id: string;
+  aluno_id: string;
+  contrato_id?: string | null;
+  documento_id?: string | null;
+  modulo_semestre: string;
+  titulo: string;
+  status_professor: 'PENDENTE' | 'ASSINADO' | 'RECUSADO';
+  assinado_professor_por?: string | null;
+  assinado_professor_em?: string | null;
+  justificativa_professor?: string | null;
+  status_gestor: 'PENDENTE' | 'ASSINADO' | 'RECUSADO';
+  assinado_gestor_por?: string | null;
+  assinado_gestor_em?: string | null;
+  justificativa_gestor?: string | null;
+  status_aluno: 'PENDENTE' | 'ASSINADO' | 'RECUSADO';
+  assinado_aluno_por?: string | null;
+  assinado_aluno_em?: string | null;
+  justificativa_aluno?: string | null;
+  registro_historico: Array<{
+    evento: string;
+    ator: string;
+    detalhe: string;
+    registrado_em: string;
+  }>;
+  created_at: string;
+  updated_at: string;
+}
+
+export const assinaturasApi = {
+  listByAluno: async (alunoId: string): Promise<AssinaturaCicloResponse[]> => {
+    return apiRequest<AssinaturaCicloResponse[]>(`/assinaturas-ciclo/aluno/${alunoId}`);
+  },
+  create: async (payload: {
+    aluno_id: string;
+    contrato_id?: string;
+    modulo_semestre: string;
+    titulo: string;
+  }): Promise<AssinaturaCicloResponse> => {
+    return apiRequest<AssinaturaCicloResponse>('/assinaturas-ciclo', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  assinar: async (
+    cicloId: string,
+    payload: {
+      papel: 'PROFESSOR' | 'GESTOR_COORDENADOR' | 'ALUNO';
+      status: 'ASSINADO' | 'RECUSADO';
+      justificativa?: string;
+      assinante_nome?: string;
+    }
+  ): Promise<AssinaturaCicloResponse> => {
+    return apiRequest<AssinaturaCicloResponse>(`/assinaturas-ciclo/${cicloId}/assinar`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  anexarFisico: async (cicloId: string, file: File): Promise<AssinaturaCicloResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiRequest<AssinaturaCicloResponse>(`/assinaturas-ciclo/${cicloId}/anexo-fisico`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+};
+
+export interface ObservacaoResponse {
+  id: string;
+  tenant_id: string;
+  aluno_id: string;
+  contrato_id?: string | null;
+  autor_user_id?: string | null;
+  autor_nome: string;
+  tipo: 'OBSERVACAO' | 'OCORRENCIA' | 'ADVERTENCIA' | 'ELOGIO' | 'ACOMPANHAMENTO';
+  ciclo_referencia?: string | null;
+  titulo: string;
+  descricao: string;
+  data_evento: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export const acompanhamentoApi = {
+  listByAluno: async (alunoId: string): Promise<ObservacaoResponse[]> => {
+    return apiRequest<ObservacaoResponse[]>(`/acompanhamento/observacoes/aluno/${alunoId}`);
+  },
+  create: async (payload: {
+    aluno_id: string;
+    contrato_id?: string;
+    tipo: 'OBSERVACAO' | 'OCORRENCIA' | 'ADVERTENCIA' | 'ELOGIO' | 'ACOMPANHAMENTO';
+    ciclo_referencia?: string;
+    titulo: string;
+    descricao: string;
+    data_evento?: string;
+  }): Promise<ObservacaoResponse> => {
+    return apiRequest<ObservacaoResponse>('/acompanhamento/observacoes', {
+      method: 'POST',
       body: JSON.stringify(payload),
     });
   },

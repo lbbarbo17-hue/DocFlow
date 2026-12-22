@@ -25,6 +25,7 @@ import { useApp } from '@/context/AppContext';
 import { formatBytes, computeSHA256, generateStorageUUID, formatDeadlineBr } from '@/lib/utils';
 import {
   canStudentUploadDocument,
+  formatSolicitacaoTitulo,
   getSituacaoPrazoBadge,
   getSolicitacaoDocLabel,
 } from '@/domains/solicitacoes/domain/solicitacaoRules';
@@ -200,7 +201,7 @@ export default function UploadModal({ document, solicitacao, onClose }: UploadMo
         <div className="p-5 sm:p-6 pb-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 shrink-0">
           <div className="min-w-0 pr-4">
             <h3 className="text-lg font-bold text-slate-900 dark:text-white leading-tight truncate">
-              Envio: {document.nomeExibicao}
+              Envio: {formatSolicitacaoTitulo(document.nomeExibicao)}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Upload e Envio de Documento
@@ -224,7 +225,7 @@ export default function UploadModal({ document, solicitacao, onClose }: UploadMo
                 <strong className="font-bold text-rose-600 dark:text-rose-400">
                   Motivo da recusa:{' '}
                 </strong>
-                <span>{document.justificativaRecusa}</span>
+                <span>{formatSolicitacaoTitulo(document.justificativaRecusa)}</span>
               </p>
             </div>
           )}

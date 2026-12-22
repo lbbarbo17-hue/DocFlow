@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   XCircle,
   FileText,
-  Download,
   Eye,
   Loader2,
   Pencil,
@@ -98,7 +97,7 @@ export default function DossierViewer({
   onEdit,
   onDelete,
 }: DossierViewerProps) {
-  const { addAuditEntry, setToastMessage, currentRole, evaluateDocument, solicitacoes } = useApp();
+  const { setToastMessage, evaluateDocument, solicitacoes } = useApp();
   const [selectedDoc, setSelectedDoc] = useState<DocumentItem | undefined>(() => {
     if (initialDocId) {
       const found = student.documentos.find((d) => d.id === initialDocId);
@@ -161,27 +160,6 @@ export default function DossierViewer({
     } finally {
       setIsOpeningFile(false);
     }
-  };
-
-  const handleBulkDownload = () => {
-    addAuditEntry({
-      userId: 'usr-evaluator',
-      userNome: currentRole === 'COORDENADOR' ? 'Coordenação de Curso' : 'Gestão de RH (Tenant)',
-      userRole: currentRole,
-      action: 'DOSSIER_BULK_DOWNLOAD',
-      resourceId: student.id,
-      resourceTipo: `Download Documentos: ${student.nome}`,
-      ipAddress: '189.45.112.44',
-      status: 'SUCCESS',
-      detalhes: `Download consolidado de documentos do aprendiz ${student.nome}. Trilha registrada.`,
-      sha256Hash: student.documentos[0]?.fileHashSha256 || 'HASH-DOCUMENTOS-CONSOLIDADO',
-    });
-
-    setToastMessage({
-      title: 'Dossiê exportado com sucesso',
-      desc: student.nome,
-      type: 'success',
-    });
   };
 
   const docBadge = selectedDoc ? getDocStatusBadge(selectedDoc.status) : null;
@@ -282,39 +260,32 @@ export default function DossierViewer({
         </div>
 
         {/* Grupo único de ações alinhadas */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleBulkDownload}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-            <span>Exportar Dossiê</span>
-          </button>
+        {(onEdit || onDelete) && (
+          <div className="flex items-center gap-2 shrink-0">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <span>Editar</span>
+              </button>
+            )}
 
-          {onEdit && (
-            <button
-              type="button"
-              onClick={onEdit}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
-            >
-              <Pencil className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-              <span>Editar</span>
-            </button>
-          )}
-
-          {onDelete && (
-            <button
-              type="button"
-              onClick={onDelete}
-              title="Excluir aprendiz"
-              aria-label="Excluir aprendiz"
-              className="p-2 rounded-lg text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+            {onDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                title="Excluir aprendiz"
+                aria-label="Excluir aprendiz"
+                className="p-2 rounded-lg text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 2. Navegação principal do Dossiê */}

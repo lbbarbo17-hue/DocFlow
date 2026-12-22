@@ -5,7 +5,6 @@ import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { ApiError, contratosApi, ContratoResponse } from '@/lib/api';
 import { EtapaContrato } from '@/lib/types';
-import Link from 'next/link';
 import {
   RefreshCw,
   CheckCircle2,
@@ -16,7 +15,6 @@ import {
   GraduationCap,
 } from 'lucide-react';
 import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
-import EmpresaCombobox from '@/components/coordinator/EmpresaCombobox';
 
 function formatDate(dateStr: string): string {
   if (!dateStr) return dateStr;
@@ -83,6 +81,7 @@ function ContratosContent() {
       allStudentsList.map((s) => ({
         value: s.id,
         label: `${s.nome} (${s.matricula})`,
+        keywords: `${s.cpf || ''} ${s.matricula || ''}`,
         badge: s.tipoVinculo === 'APRENDIZ' ? 'Aprendiz' : 'Estagiário',
         badgeTone: s.tipoVinculo === 'APRENDIZ' ? 'aprendiz' : 'estagiario',
       })),
@@ -91,17 +90,35 @@ function ContratosContent() {
 
   const instituicaoOptions = useMemo<EnterpriseSelectOption[]>(
     () => [
-      { value: '', label: 'Sem instituição vinculada' },
+      { value: '', label: 'Sem instituição vinculada', keywords: 'sem vinculo nenhuma' },
       ...instituicoes.map((inst) => ({
         value: inst.id,
         label: inst.razaoSocial,
+        keywords: `${inst.cnpj || ''} ${inst.cidade || ''}`,
       })),
     ],
     [instituicoes]
   );
 
+  const empresaOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: '', label: 'Empresa não vinculada', keywords: 'sem vinculo nenhuma' },
+      ...empresas.map((emp) => ({
+        value: emp.id,
+        label: emp.razaoSocial,
+        keywords: `${emp.nomeFantasia || ''} ${emp.cnpj || ''} ${emp.cidade || ''} ${emp.cidadeUf || ''}`,
+      })),
+    ],
+    [empresas]
+  );
+
   const etapaOptions = useMemo<EnterpriseSelectOption[]>(
     () => ETAPAS.map((item) => ({ value: item.value, label: item.label })),
+    []
+  );
+
+  const etapaCardOptions = useMemo<EnterpriseSelectOption[]>(
+    () => ETAPAS.map((item) => ({ value: item.value, label: `Etapa: ${item.label}` })),
     []
   );
 
@@ -229,30 +246,11 @@ function ContratosContent() {
     empresas.find((e) => e.id === id)?.razaoSocial;
 
   return (
-    <div className="max-w-5xl mx-auto py-2 px-2 sm:px-0 animate-fadeIn space-y-6">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white">
-            Gestão de Contratos & Etapas da Contratação
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Contratos de Aprendiz e Estagiário vinculados de forma independente a Instituição e Empresa.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/coordenador/solicitacoes"
-            className="border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium px-4 py-2.5 rounded-lg transition-colors"
-          >
-            Solicitações & Prazos
-          </Link>
-          <Link
-            href="/coordenador/dossies"
-            className="bg-[#085078] hover:bg-[#063f60] text-white text-sm font-medium px-4 py-2.5 rounded-lg transition-colors shadow-sm inline-flex items-center gap-2"
-          >
-            Ver Dossiês
-          </Link>
-        </div>
+    <div className="space-y-6 animate-fadeIn">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 flex items-center justify-between shadow-sm">
+        <h1 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white">
+          Gestão de Contratos & Etapas da Contratação
+        </h1>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -261,9 +259,6 @@ function ContratosContent() {
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
               Registrar Contrato / Etapa de Contratação
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Separação explícita entre Aprendiz (CTPS) e Estagiário (TCE) com vínculo cruzado.
-            </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
@@ -283,7 +278,7 @@ function ContratosContent() {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">
               <div>
                 <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                   {selectedStudent?.tipoVinculo === 'APRENDIZ'
@@ -319,7 +314,7 @@ function ContratosContent() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">
               <div>
                 <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                   Instituição de Ensino (independente)
@@ -339,10 +334,14 @@ function ContratosContent() {
                 <label className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
                   Empresa Concedente (independente)
                 </label>
-                <EmpresaCombobox
-                  empresas={empresas}
-                  value={empresaId}
-                  onChange={(id) => setEmpresaId(id)}
+                <EnterpriseSelect
+                  ariaLabel="Empresa Concedente"
+                  options={empresaOptions}
+                  value={empresaId ?? ''}
+                  onChange={(val) => setEmpresaId(val || null)}
+                  searchable
+                  searchPlaceholder="Buscar empresa..."
+                  emptyMessage="Nenhuma empresa encontrada."
                   placeholder="Selecionar empresa..."
                 />
               </div>
@@ -428,14 +427,9 @@ function ContratosContent() {
 
         <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Contratos Registrados ({contratos.length})
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Acompanhe vigência, vínculo e atualize a etapa da contratação.
-              </p>
-            </div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              Contratos Registrados ({contratos.length})
+            </h2>
             <button
               type="button"
               onClick={loadContratos}
@@ -536,17 +530,16 @@ function ContratosContent() {
                         )}
                       </div>
 
-                      <select
-                        value={c.etapa || 'CONTRATACAO'}
-                        onChange={(e) => handleChangeEtapa(c.id, e.target.value as EtapaContrato)}
-                        className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-medium text-slate-800 dark:text-slate-200 cursor-pointer"
-                      >
-                        {ETAPAS.map((item) => (
-                          <option key={item.value} value={item.value}>
-                            Etapa: {item.label}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="w-full sm:w-auto sm:min-w-[215px] shrink-0">
+                        <EnterpriseSelect
+                          ariaLabel="Etapa do contrato"
+                          size="sm"
+                          menuAlign="right"
+                          options={etapaCardOptions}
+                          value={c.etapa || 'CONTRATACAO'}
+                          onChange={(val) => handleChangeEtapa(c.id, val as EtapaContrato)}
+                        />
+                      </div>
                     </div>
                   </div>
                 );

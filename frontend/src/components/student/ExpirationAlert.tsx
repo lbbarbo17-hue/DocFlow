@@ -15,7 +15,11 @@ import {
 import { DocumentItem } from '@/lib/types';
 import { formatDateBr, formatDeadlineBr } from '@/lib/utils';
 import { useApp } from '@/context/AppContext';
-import { canStudentUploadDocument, getSituacaoPrazoBadge } from '@/domains/solicitacoes/domain/solicitacaoRules';
+import {
+  canStudentUploadDocument,
+  formatSolicitacaoTitulo,
+  getSituacaoPrazoBadge,
+} from '@/domains/solicitacoes/domain/solicitacaoRules';
 
 interface ExpirationAlertProps {
   documents: DocumentItem[];
@@ -114,7 +118,7 @@ export default function ExpirationAlert({ documents, onUploadClick }: Expiration
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-snug">
-                  {primarySolicitacao?.titulo || primaryDoc?.nomeExibicao}
+                  {formatSolicitacaoTitulo(primarySolicitacao?.titulo || primaryDoc?.nomeExibicao || '')}
                 </h3>
                 {situacaoBadge && (
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${situacaoBadge.className}`}>
@@ -129,10 +133,14 @@ export default function ExpirationAlert({ documents, onUploadClick }: Expiration
                     <strong className="font-bold text-rose-600 dark:text-rose-400">
                       Motivo da recusa:{' '}
                     </strong>
-                    <span>{primarySolicitacao?.justificativaRecusa || primaryDoc?.justificativaRecusa}</span>
+                    <span>
+                      {formatSolicitacaoTitulo(
+                        primarySolicitacao?.justificativaRecusa || primaryDoc?.justificativaRecusa || ''
+                      )}
+                    </span>
                   </>
                 ) : primarySolicitacao?.descricao ? (
-                  primarySolicitacao.descricao
+                  formatSolicitacaoTitulo(primarySolicitacao.descricao)
                 ) : primaryDoc?.status === 'RECUSADO' ? (
                   'Documento recusado na análise da coordenação pedagógica. É necessário enviar uma nova via.'
                 ) : primaryDoc?.status === 'EXPIRADO' ? (
@@ -195,9 +203,17 @@ export default function ExpirationAlert({ documents, onUploadClick }: Expiration
 
       {/* 3. Histórico de Prazos e Solicitações */}
       <div className="pt-4 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
-        <div className="flex items-center gap-2 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-          <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-          <span>Histórico de Prazos e Solicitações</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+            <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+            <span>Histórico de Prazos e Solicitações</span>
+          </div>
+          <Link
+            href="/estudante/solicitacoes"
+            className="text-xs font-semibold text-[#085078] dark:text-cyan-400 hover:underline shrink-0"
+          >
+            Ver todas as solicitações →
+          </Link>
         </div>
 
         <div className="space-y-2.5">
@@ -211,10 +227,10 @@ export default function ExpirationAlert({ documents, onUploadClick }: Expiration
                 <span className="w-2 h-2 rounded-full bg-[#085078] dark:bg-cyan-400 mt-1.5 shrink-0" />
                 <div>
                   <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {ev.titulo} (Prazo {formatDeadlineBr(ev.prazo_limite)}):
+                    {formatSolicitacaoTitulo(ev.titulo)} (Prazo {formatDeadlineBr(ev.prazo_limite)}):
                   </span>
                   <span className="text-slate-500 dark:text-slate-400 ml-1.5">
-                    {ev.detalhe || ev.evento} — {ev.ator}
+                    {formatSolicitacaoTitulo(ev.detalhe || ev.evento)} — {ev.ator}
                   </span>
                 </div>
               </div>

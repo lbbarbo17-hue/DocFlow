@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Pencil, Trash2, X, Loader2, AlertTriangle, Search } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { Student, Turma } from '@/lib/types';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 type TurmaStatus = 'CRITICO' | 'ATENCAO' | 'REGULAR' | 'VAZIA';
 type TurmaStatusFilter = 'ALL' | TurmaStatus;
@@ -34,6 +35,17 @@ export default function TurmaRiskTable() {
 
   const [deleteConfirmTurma, setDeleteConfirmTurma] = useState<Turma | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const statusFilterOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Todos os Status' },
+      { value: 'CRITICO', label: 'Crítico' },
+      { value: 'ATENCAO', label: 'Atenção' },
+      { value: 'REGULAR', label: 'Regular' },
+      { value: 'VAZIA', label: 'Vazia' },
+    ],
+    []
+  );
 
   const enrichedTurmas = useMemo(() => {
     return turmas.map((turma) => {
@@ -224,18 +236,16 @@ export default function TurmaRiskTable() {
             />
           </div>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as TurmaStatusFilter)}
-            aria-label="Filtrar por status da turma"
-            className="h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-[#085078] cursor-pointer sm:w-44"
-          >
-            <option value="ALL">Todos os Status</option>
-            <option value="CRITICO">Crítico</option>
-            <option value="ATENCAO">Atenção</option>
-            <option value="REGULAR">Regular</option>
-            <option value="VAZIA">Vazia</option>
-          </select>
+          <div className="w-full sm:w-auto sm:min-w-[175px] shrink-0">
+            <EnterpriseSelect
+              ariaLabel="Filtrar por status da turma"
+              size="sm"
+              menuAlign="right"
+              options={statusFilterOptions}
+              value={statusFilter}
+              onChange={(val) => setStatusFilter(val as TurmaStatusFilter)}
+            />
+          </div>
         </div>
 
         {/* Table Content */}

@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, MessageSquareText, Plus } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { acompanhamentoApi, ApiError, ObservacaoResponse } from '@/lib/api';
 import { ObservacaoOcorrenciaItem, TipoObservacao } from '@/lib/types';
+import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 
 interface ObservacoesOcorrenciasPanelProps {
   studentId: string;
   contratoId?: string;
   canCreate: boolean;
+  compactEmpty?: boolean;
 }
 
 function mapObservacao(o: ObservacaoResponse): ObservacaoOcorrenciaItem {
@@ -30,6 +32,7 @@ export default function ObservacoesOcorrenciasPanel({
   studentId,
   contratoId,
   canCreate,
+  compactEmpty = false,
 }: ObservacoesOcorrenciasPanelProps) {
   const { currentUserProfile, setToastMessage } = useApp();
   const [items, setItems] = useState<ObservacaoOcorrenciaItem[]>([]);
@@ -40,6 +43,17 @@ export default function ObservacoesOcorrenciasPanel({
   const [titulo, setTitulo] = useState('');
   const [descricao, setDescricao] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const tipoOptions = useMemo<EnterpriseSelectOption[]>(
+    () => [
+      { value: 'OBSERVACAO', label: 'Observação' },
+      { value: 'OCORRENCIA', label: 'Ocorrência' },
+      { value: 'ACOMPANHAMENTO', label: 'Acompanhamento' },
+      { value: 'ELOGIO', label: 'Elogio' },
+      { value: 'ADVERTENCIA', label: 'Advertência' },
+    ],
+    []
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -111,6 +125,20 @@ export default function ObservacoesOcorrenciasPanel({
     }
   };
 
+  if (compactEmpty && !canCreate && !isLoading && items.length === 0) {
+    return (
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-3 flex items-center justify-between gap-3 text-xs shadow-2xs">
+        <span className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200">
+          <MessageSquareText className="w-4 h-4 text-[#085078] dark:text-cyan-400 shrink-0" />
+          <span>Observações & Ocorrências do Vínculo</span>
+        </span>
+        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+          Nenhum registro
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 shadow-sm">
       <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
@@ -128,17 +156,13 @@ export default function ObservacoesOcorrenciasPanel({
       {canCreate && (
         <form onSubmit={handleSubmit} className="space-y-2.5 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <select
+            <EnterpriseSelect
+              ariaLabel="Tipo de registro"
+              size="sm"
+              options={tipoOptions}
               value={tipo}
-              onChange={(e) => setTipo(e.target.value as TipoObservacao)}
-              className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
-            >
-              <option value="OBSERVACAO">Observação</option>
-              <option value="OCORRENCIA">Ocorrência</option>
-              <option value="ACOMPANHAMENTO">Acompanhamento</option>
-              <option value="ELOGIO">Elogio</option>
-              <option value="ADVERTENCIA">Advertência</option>
-            </select>
+              onChange={(val) => setTipo(val as TipoObservacao)}
+            />
             <input
               type="text"
               value={cicloReferencia}

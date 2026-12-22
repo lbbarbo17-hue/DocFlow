@@ -40,6 +40,7 @@ import {
 } from '@/lib/types';
 import {
   computeSituacaoEntrega,
+  formatSolicitacaoTitulo,
   getSituacaoEntregaBadge,
   getSituacaoPrazoBadge,
   getSolicitacaoDocLabel,
@@ -313,7 +314,7 @@ function EnviarSolicitadosContent() {
         success = await addNewDocumentToStudent(
           {
             tipo: sol.tipoDocumento as TipoDocumento,
-            nomeExibicao: sol.titulo,
+            nomeExibicao: formatSolicitacaoTitulo(sol.titulo),
             descricao: sol.descricao || 'Documento solicitado pela coordenação.',
             categoria: 'OBRIGATORIO',
             obrigatorio: true,
@@ -517,7 +518,7 @@ function EnviarSolicitadosContent() {
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0 flex-1 space-y-1">
                                 <p className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate">
-                                  {sol.titulo}
+                                  {formatSolicitacaoTitulo(sol.titulo)}
                                 </p>
                                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                                   <span className="inline-flex items-center gap-1 font-mono">
@@ -625,7 +626,7 @@ function EnviarSolicitadosContent() {
                           className="p-3.5 rounded-lg border border-l-4 border-l-slate-400 bg-slate-50/50 dark:bg-slate-800/30 border-slate-200 dark:border-slate-800 space-y-1.5 text-xs"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
-                            <p className="font-bold text-slate-900 dark:text-white">{sol.titulo}</p>
+                            <p className="font-bold text-slate-900 dark:text-white">{formatSolicitacaoTitulo(sol.titulo)}</p>
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span
                                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${situacaoBadge.className}`}

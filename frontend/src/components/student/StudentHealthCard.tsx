@@ -15,7 +15,11 @@ import {
 import { useApp } from '@/context/AppContext';
 import { DocumentItem } from '@/lib/types';
 import { formatDeadlineBr } from '@/lib/utils';
-import { canStudentUploadDocument, getSituacaoPrazoBadge } from '@/domains/solicitacoes/domain/solicitacaoRules';
+import {
+  canStudentUploadDocument,
+  formatSolicitacaoTitulo,
+  getSituacaoPrazoBadge,
+} from '@/domains/solicitacoes/domain/solicitacaoRules';
 
 interface StudentHealthCardProps {
   onUploadClick?: (doc: DocumentItem) => void;
@@ -129,7 +133,7 @@ export default function StudentHealthCard({ onUploadClick }: StudentHealthCardPr
                   {/* Container flex à esquerda (flex flex-col gap-1) para texto e badge */}
                   <div className="flex flex-col gap-1 min-w-0 flex-1 pr-3">
                     <p className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
-                      {doc.nomeExibicao}
+                      {formatSolicitacaoTitulo(doc.nomeExibicao)}
                     </p>
 
                     <div className="flex items-center gap-2 flex-wrap">
@@ -184,7 +188,7 @@ export default function StudentHealthCard({ onUploadClick }: StudentHealthCardPr
                           <strong className="font-bold text-rose-600 dark:text-rose-400">
                             Motivo da recusa:{' '}
                           </strong>
-                          <span>{doc.justificativaRecusa}</span>
+                          <span>{formatSolicitacaoTitulo(doc.justificativaRecusa)}</span>
                         </p>
                       </div>
                     )}

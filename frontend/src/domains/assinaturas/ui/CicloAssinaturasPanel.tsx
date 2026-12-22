@@ -22,6 +22,7 @@ interface CicloAssinaturasPanelProps {
   studentId: string;
   contratoId?: string;
   mode: 'COORDINATOR' | 'STUDENT';
+  compactEmpty?: boolean;
 }
 
 function mapCiclo(c: AssinaturaCicloResponse): CicloAssinaturaItem {
@@ -62,6 +63,7 @@ export default function CicloAssinaturasPanel({
   studentId,
   contratoId,
   mode,
+  compactEmpty = false,
 }: CicloAssinaturasPanelProps) {
   const { currentUserProfile, setToastMessage } = useApp();
   const [ciclos, setCiclos] = useState<CicloAssinaturaItem[]>([]);
@@ -233,6 +235,20 @@ export default function CicloAssinaturasPanel({
       });
     }
   };
+
+  if (compactEmpty && mode === 'STUDENT' && !isLoading && ciclos.length === 0) {
+    return (
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-3 flex items-center justify-between gap-3 text-xs shadow-2xs">
+        <span className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200">
+          <FileSignature className="w-4 h-4 text-[#085078] dark:text-cyan-400 shrink-0" />
+          <span>Assinaturas por Módulo / Semestre</span>
+        </span>
+        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+          Nenhum ciclo aberto
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 shadow-sm">

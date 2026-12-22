@@ -68,6 +68,7 @@ export function getHeaderNavItems(role: UserRole, pendingDocsCount: number): Nav
       icon: FileText,
       hasAlert: pendingDocsCount > 0,
     },
+    { label: 'Solicitações', href: '/estudante/solicitacoes', icon: ClipboardCheck },
     { label: 'Enviar Solicitados', href: '/estudante/enviar', icon: UploadCloud },
   ];
 }
@@ -97,7 +98,7 @@ export function getBottomNavItems(role: UserRole, pendingDocsCount: number): Nav
       icon: FileText,
       hasAlert: pendingDocsCount > 0,
     },
+    { label: 'Solicitações', href: '/estudante/solicitacoes', icon: ClipboardCheck },
     { label: 'Enviar', href: '/estudante/enviar', icon: UploadCloud },
-    { label: 'Perfil', href: '/perfil', icon: User },
   ];
 }

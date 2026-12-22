@@ -15,9 +15,11 @@ import {
 import { useApp } from '@/context/AppContext';
 import { SolicitacaoDocumentoItem } from '@/lib/types';
 import {
+  formatSolicitacaoTitulo,
   getSituacaoEntregaBadge,
   getSituacaoPrazoBadge,
   getSolicitacaoDocLabel,
+  isDocLabelRedundantInTitle,
 } from '@/domains/solicitacoes/domain/solicitacaoRules';
 import { formatDeadlineBr } from '@/lib/utils';
 
@@ -38,10 +40,14 @@ export default function StudentSolicitacoesPanel({
       PENDENTE: 4,
       ENVIADO: 5,
       CONCLUIDO: 6,
-      CANCELADO: 7,
     };
     return solicitacoes
-      .filter((s) => s.alunoId === student.id)
+      .filter(
+        (s) =>
+          s.alunoId === student.id &&
+          s.status !== 'CANCELADO' &&
+          s.situacaoPrazo !== 'CANCELADO'
+      )
       .sort((a, b) => (priority[a.situacaoPrazo] || 9) - (priority[b.situacaoPrazo] || 9));
   }, [solicitacoes, student.id]);
 
@@ -109,6 +115,10 @@ export default function StudentSolicitacoesPanel({
             const isOverdue = sol.situacaoPrazo === 'ATRASADO';
             const isNearDeadline = sol.situacaoPrazo === 'PROXIMO_PRAZO';
             const isRejected = sol.situacaoPrazo === 'RECUSADO_REENVIO';
+            const tipoDocLabel = getSolicitacaoDocLabel(String(sol.tipoDocumento), student.tipoVinculo);
+            const tituloExibido = formatSolicitacaoTitulo(sol.titulo || tipoDocLabel);
+            const showDocBadge =
+              Boolean(sol.titulo) && !isDocLabelRedundantInTitle(tituloExibido, tipoDocLabel);
 
             const borderLeft =
               isOverdue || isRejected
@@ -138,11 +148,13 @@ export default function StudentSolicitacoesPanel({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-sm text-slate-900 dark:text-white">
-                        {sol.titulo}
+                        {tituloExibido}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
-                        {getSolicitacaoDocLabel(String(sol.tipoDocumento), student.tipoVinculo)}
-                      </span>
+                      {showDocBadge && (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                          {tipoDocLabel}
+                        </span>
+                      )}
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
                         {sol.faseContrato === 'DURANTE_CONTRATO' ? 'Durante o Contrato' : 'Contratação'}
                       </span>
@@ -173,7 +185,7 @@ export default function StudentSolicitacoesPanel({
 
                 {sol.descricao && (
                   <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {sol.descricao}
+                    {formatSolicitacaoTitulo(sol.descricao)}
                   </p>
                 )}
 
@@ -183,7 +195,7 @@ export default function StudentSolicitacoesPanel({
                       <strong className="font-bold text-rose-600 dark:text-rose-400">
                         Justificativa da recusa:{' '}
                       </strong>
-                      {sol.justificativaRecusa}
+                      {formatSolicitacaoTitulo(sol.justificativaRecusa)}
                     </p>
                   </div>
                 )}

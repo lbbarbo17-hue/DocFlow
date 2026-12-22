@@ -11,6 +11,7 @@ interface ObservacoesOcorrenciasPanelProps {
   studentId: string;
   contratoId?: string;
   canCreate: boolean;
+  compactEmpty?: boolean;
 }
 
 function mapObservacao(o: ObservacaoResponse): ObservacaoOcorrenciaItem {
@@ -31,6 +32,7 @@ export default function ObservacoesOcorrenciasPanel({
   studentId,
   contratoId,
   canCreate,
+  compactEmpty = false,
 }: ObservacoesOcorrenciasPanelProps) {
   const { currentUserProfile, setToastMessage } = useApp();
   const [items, setItems] = useState<ObservacaoOcorrenciaItem[]>([]);
@@ -122,6 +124,20 @@ export default function ObservacoesOcorrenciasPanel({
       setIsSubmitting(false);
     }
   };
+
+  if (compactEmpty && !canCreate && !isLoading && items.length === 0) {
+    return (
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-3 flex items-center justify-between gap-3 text-xs shadow-2xs">
+        <span className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200">
+          <MessageSquareText className="w-4 h-4 text-[#085078] dark:text-cyan-400 shrink-0" />
+          <span>Observações & Ocorrências do Vínculo</span>
+        </span>
+        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+          Nenhum registro
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 shadow-sm">

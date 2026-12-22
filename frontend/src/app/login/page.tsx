@@ -15,9 +15,12 @@ import {
   instituicoesApi,
   empresasApi,
   turmasApi,
+  solicitacoesApi,
   ApiError,
 } from '@/lib/api';
 import { mapAlunoResponseToStudent } from '@/context/AppContext';
+import { mapSolicitacaoResponseToItem } from '@/domains/solicitacoes/domain/solicitacaoRules';
+import { CURRENT_STUDENT, INITIAL_STUDENTS } from '@/lib/mockData';
 import confetti from 'canvas-confetti';
 import { Loader2, AlertCircle } from 'lucide-react';
 
@@ -27,6 +30,7 @@ export default function Login() {
     setCurrentRole,
     setToastMessage,
     setStudentDirect,
+    setSolicitacoesDirect,
     loginUser,
     setSystemUsers,
     setActiveCoordinatorUserId,
@@ -89,6 +93,7 @@ export default function Login() {
       if (typeof window !== 'undefined') {
         localStorage.setItem('docflow_current_user', JSON.stringify(data.user));
         localStorage.setItem('docflow_user_role', role);
+        localStorage.setItem('docflow_current_role', role);
       }
 
       setCurrentRole(role);
@@ -187,11 +192,15 @@ export default function Login() {
 
       if (role === 'ESTUDANTE') {
         try {
-          const [alunos, docs, contratos] = await Promise.all([
+          const [alunos, docs, contratos, sols] = await Promise.all([
             alunosApi.list().catch(() => []),
             documentosApi.listAll().catch(() => []),
             contratosApi.list().catch(() => []),
+            solicitacoesApi.list().catch(() => []),
           ]);
+          if (sols.length > 0) {
+            setSolicitacoesDirect(sols.map(mapSolicitacaoResponseToItem));
+          }
           const matched = alunos.find(
             (a) => a.email.toLowerCase() === emailClean.toLowerCase()
           );
@@ -205,13 +214,25 @@ export default function Login() {
               mappedTurmas
             );
             setStudentDirect(mapped);
+          } else {
+            const localMatch = INITIAL_STUDENTS.find(
+              (s) => s.email.toLowerCase() === emailClean.toLowerCase()
+            );
+            setStudentDirect(
+              localMatch || {
+                ...CURRENT_STUDENT,
+                id: data.user?.id || 'std-session',
+                nome: data.user?.nome || emailClean.split('@')[0],
+                email: data.user?.email || emailClean,
+              }
+            );
           }
         } catch {}
-        router.push('/estudante');
+        router.replace('/estudante');
       } else if (role === 'COORDENADOR') {
-        router.push('/coordenador');
+        router.replace('/coordenador');
       } else {
-        router.push('/admin');
+        router.replace('/admin');
       }
     } catch (err) {
       if (err instanceof ApiError && err.status !== 500 && err.status !== 502 && err.status !== 503) {
@@ -261,7 +282,7 @@ export default function Login() {
         type: 'success',
       });
 
-      router.push(loginResult.route);
+      router.replace(loginResult.route);
     } finally {
       setIsLoading(false);
     }

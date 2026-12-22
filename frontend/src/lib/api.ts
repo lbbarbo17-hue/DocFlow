@@ -21,6 +21,10 @@ export function clearAuthSession(): void {
   localStorage.removeItem('docflow_access_token');
   localStorage.removeItem('docflow_tenant_id');
   localStorage.removeItem('docflow_current_user');
+  localStorage.removeItem('docflow_user_role');
+  localStorage.removeItem('docflow_current_role');
+  localStorage.removeItem('docflow_current_student_id');
+  localStorage.removeItem('docflow_student_data');
 }
 
 export function getTenantId(): string | null {

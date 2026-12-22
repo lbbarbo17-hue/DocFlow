@@ -65,7 +65,7 @@ export default function Sidebar() {
           alertColor: 'bg-amber-400',
         },
         {
-          label: 'Adicionar Documentos',
+          label: 'Enviar Documentos',
           href: '/estudante/enviar',
           icon: UploadCloud,
         },

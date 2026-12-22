@@ -69,7 +69,7 @@ export function getHeaderNavItems(role: UserRole, pendingDocsCount: number): Nav
       hasAlert: pendingDocsCount > 0,
     },
     { label: 'Solicitações', href: '/estudante/solicitacoes', icon: ClipboardCheck },
-    { label: 'Enviar Solicitados', href: '/estudante/enviar', icon: UploadCloud },
+    { label: 'Enviar Documentos', href: '/estudante/enviar', icon: UploadCloud },
   ];
 }
 

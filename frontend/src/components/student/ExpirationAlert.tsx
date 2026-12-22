@@ -97,9 +97,6 @@ export default function ExpirationAlert({ documents, onUploadClick }: Expiration
             <BellRing className="w-5 h-5 text-amber-800 dark:text-amber-400" />
             Central de Avisos e Prazos
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Solicitações com prazo do coordenador e pendências de conformidade
-          </p>
         </div>
 
         <span className="text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-500/10 border border-amber-300/60 dark:border-amber-500/20 px-3 py-1 rounded-full">

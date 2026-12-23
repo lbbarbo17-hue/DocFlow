@@ -2,7 +2,16 @@ import uuid
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from app.domain.enums import PerfilUsuario
-from app.domain.schemas.usuario import UsuarioCreate, UsuarioRead, LoginRequest, TokenResponse
+from app.domain.schemas.usuario import (
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    TokenResponse,
+    UpdateProfileRequest,
+    UsuarioCreate,
+    UsuarioRead,
+)
+from app.infrastructure.database.audit import record_audit_if_session
 from app.infrastructure.database.models.usuario import Usuario
 from app.infrastructure.repositories.usuario_repository import SQLAlchemyUsuarioRepository
 from app.infrastructure.repositories.aluno_repository import SQLAlchemyAlunoRepository
@@ -167,3 +176,65 @@ async def get_my_avatar_url(
 
     url = storage_service.generate_download_url(file_path=current_user.avatar_path)
     return {"avatar_url": url}
+
+
+@router.post("/forgot-password", status_code=status.HTTP_200_OK)
+async def forgot_password(payload: ForgotPasswordRequest):
+    await SupabaseAuthService.recover_password(payload.email)
+    return {
+        "message": "Se o e-mail estiver cadastrado, enviaremos as instruções de recuperação."
+    }
+
+
+@router.patch("/me", response_model=UsuarioRead, status_code=status.HTTP_200_OK)
+async def update_me(
+    payload: UpdateProfileRequest,
+    current_user: Usuario = Depends(require_authenticated_user),
+    user_repo: SQLAlchemyUsuarioRepository = Depends(get_usuario_repository),
+):
+    if payload.nome is not None:
+        current_user.nome = payload.nome.strip()
+    atualizado = await user_repo.update(current_user)
+    await record_audit_if_session(
+        session=getattr(user_repo, "session", None),
+        action="USER_PROFILE_UPDATED",
+        resource_type="Perfil",
+        resource_id=atualizado.id,
+        tenant_id=atualizado.tenant_id,
+        user_id=atualizado.id,
+        detalhes={
+            "userNome": atualizado.nome,
+            "userRole": atualizado.perfil.value if hasattr(atualizado.perfil, "value") else str(atualizado.perfil),
+            "detalhes": f"Perfil atualizado por {atualizado.nome}.",
+            "status": "SUCCESS",
+        },
+    )
+    return atualizado
+
+
+@router.post("/me/password", status_code=status.HTTP_200_OK)
+async def change_my_password(
+    payload: ChangePasswordRequest,
+    current_user: Usuario = Depends(require_authenticated_user),
+    user_repo: SQLAlchemyUsuarioRepository = Depends(get_usuario_repository),
+):
+    await SupabaseAuthService.change_password(
+        email=current_user.email,
+        current_password=payload.senha_atual,
+        new_password=payload.nova_senha,
+    )
+    await record_audit_if_session(
+        session=getattr(user_repo, "session", None),
+        action="USER_PASSWORD_CHANGED",
+        resource_type="Credenciais",
+        resource_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        user_id=current_user.id,
+        detalhes={
+            "userNome": current_user.nome,
+            "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+            "detalhes": f"Senha alterada com sucesso para {current_user.nome}.",
+            "status": "SUCCESS",
+        },
+    )
+    return {"message": "Senha alterada com sucesso."}

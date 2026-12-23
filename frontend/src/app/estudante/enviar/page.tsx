@@ -61,7 +61,7 @@ type ActionableTarget =
     };
 
 function EnviarSolicitadosContent() {
-  const { student, solicitacoes, uploadStudentDocument, addNewDocumentToStudent } = useApp();
+  const { student, solicitacoes, isSyncingData, uploadStudentDocument, addNewDocumentToStudent } = useApp();
   const searchParams = useSearchParams();
   const docParam = searchParams.get('doc');
   const solicitacaoParam = searchParams.get('solicitacao');
@@ -489,7 +489,14 @@ function EnviarSolicitadosContent() {
 
               {listTab === 'ABERTAS' ? (
                 <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
-                  {actionableTargets.length === 0 ? (
+                  {isSyncingData && solicitacoes.length === 0 ? (
+                    <div className="p-6 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-center space-y-2">
+                      <Loader2 className="w-6 h-6 text-[#085078] dark:text-cyan-400 animate-spin mx-auto" />
+                      <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Carregando solicitações...
+                      </p>
+                    </div>
+                  ) : actionableTargets.length === 0 ? (
                     <div className="p-6 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-center space-y-2">
                       <Lock className="w-6 h-6 text-slate-400 mx-auto" />
                       <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -756,6 +763,7 @@ function EnviarSolicitadosContent() {
                     />
                     <button
                       type="button"
+                      disabled={!uploadAllowed}
                       onClick={() => {
                         if (!uploadAllowed) {
                           handleBlockedAttempt();
@@ -763,7 +771,7 @@ function EnviarSolicitadosContent() {
                         }
                         cameraInputRef.current?.click();
                       }}
-                      className="flex items-center justify-center gap-2 p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-semibold text-xs sm:text-sm transition-all cursor-pointer"
+                      className="flex items-center justify-center gap-2 p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-semibold text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Camera className="w-4 h-4 text-slate-600 dark:text-slate-400" />
                       <span>Tirar Foto</span>
@@ -771,6 +779,7 @@ function EnviarSolicitadosContent() {
 
                     <button
                       type="button"
+                      disabled={!uploadAllowed}
                       onClick={() => {
                         if (!uploadAllowed) {
                           handleBlockedAttempt();
@@ -778,7 +787,7 @@ function EnviarSolicitadosContent() {
                         }
                         fileInputRef.current?.click();
                       }}
-                      className="flex items-center justify-center gap-2 p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-semibold text-xs sm:text-sm transition-all cursor-pointer"
+                      className="flex items-center justify-center gap-2 p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-semibold text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <FolderOpen className="w-4 h-4 text-slate-600 dark:text-slate-400" />
                       <span>Escolher Arquivo</span>
@@ -942,7 +951,7 @@ function EnviarSolicitadosContent() {
               <div className="pt-2">
                 <button
                   type="button"
-                  disabled={uploadAllowed && (!selectedFile || isProcessing || pipelineStep < 2)}
+                  disabled={!uploadAllowed || !selectedFile || isProcessing || pipelineStep < 2}
                   onClick={handleSubmit}
                   className="w-full py-3 rounded-lg text-sm font-bold text-white bg-[#085078] hover:bg-[#063c5a] shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >

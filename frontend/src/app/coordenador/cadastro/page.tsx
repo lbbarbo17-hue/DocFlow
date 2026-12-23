@@ -398,11 +398,26 @@ export default function CadastroPage() {
       type: 'success',
     });
 
+    setNome('');
+    setCpf('');
+    setMatricula('');
+    setEmail('');
+    setSenha('');
+    setNumeroCtps('');
+    setSerieCtps('');
+    setCbo('');
+    setCursoAprendizagem('');
+    setApoliceSeguro('');
+    setSeguradora('');
+    setSupervisorEmpresa('');
+    setCursoSuperiorTecnico('');
+    setSemestreAtual('');
+
     setIsSubmittingAluno(false);
     router.push(`/coordenador/contratos?student=${created.id}`);
   };
 
-  const handleTurmaSubmit = (e: React.FormEvent) => {
+  const handleTurmaSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!codigoTurma.trim() || !nomeCursoTurma.trim()) {
       setToastMessage({
@@ -419,27 +434,27 @@ export default function CadastroPage() {
       : instObj?.razaoSocial || activeInstitution;
 
     setIsSubmittingTurma(true);
-    const newId = `turma-${Date.now()}`;
-    addNewTurma({
-      id: newId,
-      codigo: codigoTurma.trim(),
-      nomeCurso: nomeCursoTurma.trim(),
-      periodo: periodoTurma,
-      instituicao: assignedInst,
-      totalAlunos: 0,
-      conformidadeMedia: 100,
-      alunosEmRisco: 0,
-      alunosRegulares: 0,
-    });
-
-    setToastMessage({
-      title: 'Turma Criada com Sucesso!',
-      desc: `Turma ${codigoTurma} adicionada.`,
-      type: 'success',
-    });
-
-    setIsSubmittingTurma(false);
-    router.push('/analytics');
+    try {
+      await addNewTurma({
+        id: '',
+        codigo: codigoTurma.trim(),
+        nomeCurso: nomeCursoTurma.trim(),
+        periodo: periodoTurma,
+        instituicao: assignedInst,
+        instituicaoId: isUuid(instituicaoTurmaId) ? instituicaoTurmaId : undefined,
+        totalAlunos: 0,
+        conformidadeMedia: 100,
+        alunosEmRisco: 0,
+        alunosRegulares: 0,
+      });
+      setCodigoTurma('');
+      setNomeCursoTurma('');
+      router.push('/analytics');
+    } catch {
+      // Erro já exibido via toast em addNewTurma
+    } finally {
+      setIsSubmittingTurma(false);
+    }
   };
 
   const selectedTurmaObj = availableTurmasList.find((t) => t.id === turmaSelect);
@@ -484,12 +499,14 @@ export default function CadastroPage() {
   );
 
   const empresaOptions = useMemo<EnterpriseSelectOption[]>(
-    () =>
-      empresas.map((emp) => ({
+    () => [
+      { value: '', label: 'Sem empresa vinculada', keywords: 'limpar remover nenhuma sem vinculo' },
+      ...empresas.map((emp) => ({
         value: emp.id,
         label: `${emp.razaoSocial}${emp.cidade || emp.cidadeUf ? ` (${emp.cidade || emp.cidadeUf})` : ''}`,
         keywords: `${emp.nomeFantasia || ''} ${emp.cnpj || ''} ${emp.cidade || ''} ${emp.cidadeUf || ''}`,
       })),
+    ],
     [empresas]
   );
 
@@ -587,6 +604,10 @@ export default function CadastroPage() {
               </div>
 
               <div className="p-6 space-y-6">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300">
+                  Contratos, vigência e bolsa não são cadastrados aqui. Após salvar o estudante, registre o vínculo contratual na aba{' '}
+                  <strong className="text-[#085078] dark:text-cyan-400">Contratos</strong>.
+                </div>
                 {/* Bloco 1: Dados Pessoais & Turma */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2 space-y-1">
@@ -638,6 +659,7 @@ export default function CadastroPage() {
                     </label>
                     <input
                       type="email"
+                      required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="email@exemplo.com"

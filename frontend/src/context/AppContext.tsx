@@ -285,7 +285,7 @@ interface AppContextType {
   openProfileModal: () => void;
   closeProfileModal: () => void;
   currentUserProfile: UserProfileData;
-  updateCurrentUserProfile: (data: UserProfileData) => void;
+  updateCurrentUserProfile: (data: UserProfileData) => Promise<void>;
   updateCurrentUserPassword: (currentPass: string, newPass: string) => Promise<boolean>;
   toastMessage: { title: string; desc: string; type: 'success' | 'error' | 'info' } | null;
   setToastMessage: (msg: { title: string; desc: string; type: 'success' | 'error' | 'info' } | null) => void;
@@ -311,7 +311,7 @@ interface AppContextType {
   ) => void;
   addAuditEntry: (entry: Omit<AuditLog, 'id' | 'timestampUtc'>) => void;
   updateUserRole: (userId: string, newRole: UserRole) => void;
-  addNewTurma: (turma: Turma) => void;
+  addNewTurma: (turma: Turma & { instituicaoId?: string }) => Promise<Turma | null>;
   updateTurma: (
     turmaId: string,
     data: { codigo: string; nomeCurso: string; periodo: string }
@@ -567,21 +567,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               status: u.ativo ? 'ATIVO' : 'INATIVO',
               ultimoAcesso: 'Recente',
               affiliationType: isEmpresaCoord ? 'EMPRESA' : 'INSTITUICAO',
-              instituicao: instObj?.razaoSocial || 'ETEC Politécnica de São Paulo',
+              instituicao: isEmpresaCoord ? instObj?.razaoSocial || undefined : instObj?.razaoSocial || undefined,
               instituicaoId: u.instituicao_id || undefined,
               empresa: empObj?.razaoSocial,
               empresaId: u.empresa_id || undefined,
             };
           });
-          setSystemUsers((prev) => {
-            const combined = [...mappedUsers];
-            prev.forEach((p) => {
-              if (!combined.some((c) => c.id === p.id || c.email.toLowerCase() === p.email.toLowerCase())) {
-                combined.push(p);
-              }
-            });
-            return combined;
-          });
+          setSystemUsers(mappedUsers);
 
           if (typeof window !== 'undefined') {
             const savedUserStr = localStorage.getItem('docflow_current_user');
@@ -604,17 +596,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        if (auditData && auditData.length > 0) {
+        if (auditData && !isStudent) {
           const mappedLogs = auditData.map(mapBackendAuditLogToItem);
-          setAuditLogs((prev) => {
-            const combined = [...mappedLogs];
-            prev.forEach((p) => {
-              if (!combined.some((c) => c.id === p.id)) {
-                combined.push(p);
-              }
-            });
-            return combined;
-          });
+          setAuditLogs(mappedLogs);
         }
 
         let mergedTurmasList: Turma[] = [];
@@ -635,20 +619,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               conformidadeMedia: conformidade,
               alunosEmRisco: emRisco,
               alunosRegulares: regulares,
-              instituicao: matchedInst?.razaoSocial || 'ETEC Politécnica de São Paulo',
+              instituicao: matchedInst?.razaoSocial || '',
             };
           });
 
           mergedTurmasList = [...mappedTurmas];
-          setRawTurmas((prev) => {
-            const combined = [...mappedTurmas];
-            prev.forEach((p) => {
-              if (!combined.some((c) => c.id === p.id || c.codigo === p.codigo)) {
-                combined.push(p);
-              }
-            });
-            return combined;
-          });
+          setRawTurmas(mappedTurmas);
         }
 
         if (alunosData && alunosData.length > 0) {
@@ -1766,27 +1742,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return newUser;
   };
 
-  const addNewTurma = (turma: Turma) => {
-    turmasApi
-      .create({
+  const addNewTurma = async (turma: Turma & { instituicaoId?: string }): Promise<Turma | null> => {
+    try {
+      const created = await turmasApi.create({
         codigo: turma.codigo,
         nome: turma.nomeCurso,
         semestre_referencia: turma.periodo,
-      })
-      .catch(() => {});
+        instituicao_id: turma.instituicaoId,
+      });
 
-    const turmaWithInstitution: Turma = {
-      ...turma,
-      instituicao:
-        turma.instituicao ||
-        (currentRole === 'COORDENADOR' ? activeInstitution : 'ETEC Politécnica de São Paulo'),
-    };
-    setRawTurmas((prev) => [turmaWithInstitution, ...prev]);
-    setToastMessage({
-      title: 'Turma Criada com Sucesso',
-      desc: `Turma ${turma.codigo} cadastrada sob ${turmaWithInstitution.instituicao}.`,
-      type: 'success',
-    });
+      const turmaPersisted: Turma = {
+        ...turma,
+        id: created.id,
+        codigo: created.codigo,
+        nomeCurso: created.nome,
+        periodo: created.semestre_referencia || turma.periodo,
+        instituicao: turma.instituicao || (currentRole === 'COORDENADOR' ? activeInstitution : ''),
+      };
+      setRawTurmas((prev) => [turmaPersisted, ...prev.filter((t) => t.id !== created.id)]);
+      setToastMessage({
+        title: 'Turma Criada com Sucesso',
+        desc: `Turma ${turmaPersisted.codigo} salva no sistema.`,
+        type: 'success',
+      });
+      return turmaPersisted;
+    } catch (err) {
+      setToastMessage({
+        title: 'Erro ao criar turma',
+        desc: err instanceof ApiError ? err.message : 'Não foi possível salvar a turma no servidor.',
+        type: 'error',
+      });
+      throw err;
+    }
   };
 
   const updateTurma = async (
@@ -1795,13 +1782,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   ): Promise<void> => {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(turmaId);
     if (isUuid) {
-      await turmasApi
-        .update(turmaId, {
-          codigo: data.codigo,
-          nome: data.nomeCurso,
-          semestre_referencia: data.periodo,
-        })
-        .catch(() => {});
+      await turmasApi.update(turmaId, {
+        codigo: data.codigo,
+        nome: data.nomeCurso,
+        semestre_referencia: data.periodo,
+      });
     }
 
     setRawTurmas((prev) =>
@@ -1824,7 +1809,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const removeTurma = async (turmaId: string): Promise<void> => {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(turmaId);
     if (isUuid) {
-      await turmasApi.delete(turmaId).catch(() => {});
+      await turmasApi.delete(turmaId);
     }
     setRawTurmas((prev) => prev.filter((t) => t.id !== turmaId));
   };
@@ -2324,11 +2309,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [currentRole, student, currentCoordinatorUser, systemUsers]);
 
-  const updateCurrentUserProfile = (data: UserProfileData) => {
+  const updateCurrentUserProfile = async (data: UserProfileData): Promise<void> => {
     const trimmedNome = data.nome.trim();
     const trimmedEmail = data.email.trim();
     const trimmedTelefone = data.telefone?.trim();
     const trimmedCpf = data.cpf?.trim();
+
+    try {
+      if (trimmedNome) {
+        const updatedUser = await authApi.updateMe({ nome: trimmedNome });
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('docflow_current_user', JSON.stringify(updatedUser));
+        }
+      }
+    } catch (err) {
+      setToastMessage({
+        title: 'Erro ao atualizar perfil',
+        desc: err instanceof ApiError ? err.message : 'Não foi possível salvar o perfil no servidor.',
+        type: 'error',
+      });
+      throw err;
+    }
 
     if (currentRole === 'ESTUDANTE') {
       setStudent((prev) => ({
@@ -2387,22 +2388,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
     }
 
-    addAuditEntry({
-      userId: currentRole === 'ESTUDANTE' ? student.id : currentCoordinatorUser.id,
-      userNome: trimmedNome || currentUserProfile.nome,
-      userRole: currentRole,
-      action: 'SYSTEM_CONFIG_UPDATED',
-      resourceId: currentRole === 'ESTUDANTE' ? student.id : currentCoordinatorUser.id,
-      resourceTipo: 'Perfil Cadastral & Avatar',
-      ipAddress: '189.45.112.55',
-      status: 'SUCCESS',
-      detalhes: `Atualização de perfil efetuada com sucesso: ${trimmedNome || currentUserProfile.nome} (${currentRole}).`,
-      sha256Hash: `HASH-PERFIL-${Date.now()}`,
-    });
-
     setToastMessage({
-      title: 'Perfil Atualizado! 👤',
-      desc: 'Suas informações cadastrais e foto foram salvas com sucesso.',
+      title: 'Perfil Atualizado!',
+      desc: 'Suas informações cadastrais foram salvas com sucesso.',
       type: 'success',
     });
   };
@@ -2417,22 +2405,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
 
-    addAuditEntry({
-      userId: currentRole === 'ESTUDANTE' ? student.id : currentCoordinatorUser.id,
-      userNome: currentUserProfile.nome,
-      userRole: currentRole,
-      action: 'SYSTEM_CONFIG_UPDATED',
-      resourceId: currentRole === 'ESTUDANTE' ? student.id : currentCoordinatorUser.id,
-      resourceTipo: 'Credenciais de Acesso',
-      ipAddress: '189.45.112.55',
-      status: 'SUCCESS',
-      detalhes: `Senha de acesso alterada com sucesso para o usuário ${currentUserProfile.nome}.`,
-      sha256Hash: `HASH-PASSWORD-${Date.now()}`,
-    });
+    await authApi.changePassword(currentPass, newPass);
 
     setToastMessage({
-      title: 'Senha Alterada com Sucesso! 🔒',
-      desc: 'Sua nova senha de acesso foi configurada e protegida.',
+      title: 'Senha Alterada com Sucesso!',
+      desc: 'Sua nova senha de acesso foi atualizada com segurança.',
       type: 'success',
     });
 

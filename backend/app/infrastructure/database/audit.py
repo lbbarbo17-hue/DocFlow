@@ -42,3 +42,26 @@ async def create_audit_entry(
     )
     session.add(audit_entry)
     return audit_entry
+
+
+async def record_audit_if_session(
+    session: object,
+    action: str,
+    resource_type: str,
+    tenant_id: uuid.UUID,
+    user_id: Optional[uuid.UUID] = None,
+    resource_id: Optional[uuid.UUID] = None,
+    detalhes: Optional[Dict[str, Any]] = None,
+) -> None:
+    if not isinstance(session, AsyncSession):
+        return
+    await create_audit_entry(
+        session=session,
+        action=action,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        detalhes=detalhes,
+    )
+    await session.commit()

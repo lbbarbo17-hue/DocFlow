@@ -458,6 +458,19 @@ export default function SolicitacoesPrazoManager({
                 ]}
               />
             </div>
+
+            {(() => {
+              const count = studentsList.filter(
+                (s) =>
+                  (!turmaId || s.turmaId === turmaId) &&
+                  (turmaVinculoFiltro === 'ALL' || s.tipoVinculo === turmaVinculoFiltro)
+              ).length;
+              return (
+                <p className="text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-300 border border-[#085078]/20 dark:border-cyan-500/20">
+                  Prévia: impactará <strong>{count}</strong> {count === 1 ? 'estudante' : 'estudantes'}.
+                </p>
+              );
+            })()}
           </div>
         )}
 
@@ -475,6 +488,14 @@ export default function SolicitacoesPrazoManager({
                 { value: 'ESTAGIARIO', label: 'Estagiário (TCE)' },
               ]}
             />
+            {(() => {
+              const count = studentsList.filter((s) => s.tipoVinculo === tipoVinculoFiltro).length;
+              return (
+                <p className="text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-[#085078]/10 text-[#085078] dark:bg-cyan-500/10 dark:text-cyan-300 border border-[#085078]/20 dark:border-cyan-500/20">
+                  Prévia: impactará <strong>{count}</strong> {count === 1 ? 'estudante' : 'estudantes'}.
+                </p>
+              );
+            })()}
           </div>
         )}
 

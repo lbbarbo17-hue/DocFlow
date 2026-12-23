@@ -84,6 +84,7 @@ export default function CicloAssinaturasPanel({
     async function load() {
       if (!studentId || !/^[0-9a-f]{8}-/i.test(studentId)) {
         setCiclos([]);
+        setIsLoading(false);
         return;
       }
       setIsLoading(true);
@@ -99,6 +100,7 @@ export default function CicloAssinaturasPanel({
     load();
     return () => {
       cancelled = true;
+      setIsLoading(false);
     };
   }, [studentId]);
 

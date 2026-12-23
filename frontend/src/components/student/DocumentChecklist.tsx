@@ -111,7 +111,7 @@ export default function DocumentChecklist() {
       {/* Barra Superior: Filtro em Abas com Linha Inferior e Pesquisa */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800">
         {/* Abas simples com linha inferior (border-b-2 border-[#085078]) */}
-        <div className="flex items-center gap-6 overflow-x-auto min-w-0 max-w-full -mb-px">
+        <div className="flex items-center gap-4 lg:gap-5 overflow-x-auto flex-nowrap min-w-0 max-w-full -mb-px">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -169,12 +169,6 @@ export default function DocumentChecklist() {
           </div>
         ) : (
           filteredDocs.map((doc) => {
-            const isApproved = doc.status === 'APROVADO';
-            const isInReview = doc.status === 'EM_ANALISE';
-            const isRejected = doc.status === 'RECUSADO';
-            const isExpanded =
-              expandedDocs[doc.id] !== undefined ? expandedDocs[doc.id] : isRejected;
-            const statusBorder = getStatusBorder(doc.status);
             const uploadPermission = canStudentUploadDocument(
               doc,
               student.id,
@@ -185,6 +179,15 @@ export default function DocumentChecklist() {
             const situacaoBadge = activeSolicitacao
               ? getSituacaoPrazoBadge(activeSolicitacao.situacaoPrazo)
               : null;
+
+            const isApproved = doc.status === 'APROVADO';
+            const isInReview = doc.status === 'EM_ANALISE';
+            const isRejected =
+              doc.status === 'RECUSADO' ||
+              activeSolicitacao?.situacaoPrazo === 'RECUSADO_REENVIO';
+            const isExpanded =
+              expandedDocs[doc.id] !== undefined ? expandedDocs[doc.id] : isRejected;
+            const statusBorder = getStatusBorder(doc.status);
 
             // Badge de status correspondente
             const badgeClass = isApproved
@@ -209,6 +212,8 @@ export default function DocumentChecklist() {
               ? 'Em Análise'
               : isRejected
               ? 'Recusado'
+              : activeSolicitacao
+              ? 'Solicitado'
               : doc.status === 'EXPIRADO'
               ? 'Expirado'
               : doc.status === 'VENCENDO'

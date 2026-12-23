@@ -85,3 +85,54 @@ class SupabaseAuthService:
                     detail="E-mail ou senha inválidos."
                 )
             return response.json()
+
+    @staticmethod
+    async def recover_password(email: str) -> None:
+        if not SUPABASE_URL or not SUPABASE_ANON_KEY:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Serviço de autenticação não configurado."
+            )
+
+        url = f"{SUPABASE_URL}/auth/v1/recover"
+        headers = {
+            "apikey": SUPABASE_ANON_KEY,
+            "Content-Type": "application/json",
+        }
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(url, json={"email": email}, headers=headers)
+                if response.status_code >= 500:
+                    raise HTTPException(
+                        status_code=status.HTTP_502_BAD_GATEWAY,
+                        detail="Não foi possível enviar o e-mail de recuperação agora. Tente novamente."
+                    )
+        except httpx.HTTPError:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Não foi possível conectar ao serviço de e-mail. Tente novamente."
+            )
+
+    @staticmethod
+    async def change_password(email: str, current_password: str, new_password: str) -> None:
+        auth_data = await SupabaseAuthService.login(email, current_password)
+        access_token = auth_data.get("access_token")
+        if not access_token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Senha atual inválida."
+            )
+
+        url = f"{SUPABASE_URL}/auth/v1/user"
+        headers = {
+            "apikey": SUPABASE_ANON_KEY,
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type": "application/json",
+        }
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.put(url, json={"password": new_password}, headers=headers)
+            if response.status_code not in (200, 204):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Não foi possível atualizar a senha. Verifique os requisitos da nova senha."
+                )

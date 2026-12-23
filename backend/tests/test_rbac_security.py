@@ -190,3 +190,68 @@ async def test_list_empresas_returns_200_with_legacy_cnpj(
         assert res.json()[0]["cnpj"] == "12.345.678/0001-90"
     finally:
         app.dependency_overrides.pop(get_empresa_repository, None)
+
+
+@pytest.mark.asyncio
+async def test_forgot_password_returns_generic_message(
+    async_client: httpx.AsyncClient,
+    monkeypatch,
+):
+    from app.application.services.auth_service import SupabaseAuthService
+
+    async def fake_recover(email: str):
+        return None
+
+    monkeypatch.setattr(SupabaseAuthService, "recover_password", fake_recover)
+    res = await async_client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": "qualquer@docflow.com.br"},
+    )
+    assert res.status_code == 200
+    assert "Se o e-mail estiver cadastrado" in res.json()["message"]
+
+
+@pytest.mark.asyncio
+async def test_update_me_and_change_password(
+    async_client: httpx.AsyncClient,
+    sample_tenant_id: uuid.UUID,
+    auth_headers: dict,
+    monkeypatch,
+):
+    from app.application.services.auth_service import SupabaseAuthService
+
+    now = datetime.now(timezone.utc)
+    user = _make_user(PerfilUsuario.COORDENADOR, tenant_id=sample_tenant_id, email="coord@docflow.com.br")
+    user.created_at = now
+    user.updated_at = now
+    mock_user_repo = AsyncMock()
+    mock_user_repo.session = MagicMock()
+    mock_user_repo.update.side_effect = lambda u: u
+
+    async def fake_change(email: str, current_password: str, new_password: str):
+        assert current_password == "Antiga@123"
+        assert new_password == "Nova@1234"
+        return None
+
+    monkeypatch.setattr(SupabaseAuthService, "change_password", fake_change)
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[get_usuario_repository] = lambda: mock_user_repo
+    try:
+        res_patch = await async_client.patch(
+            "/api/v1/auth/me",
+            json={"nome": "Coord Atualizado"},
+            headers=auth_headers,
+        )
+        assert res_patch.status_code == 200
+        assert res_patch.json()["nome"] == "Coord Atualizado"
+
+        res_pwd = await async_client.post(
+            "/api/v1/auth/me/password",
+            json={"senha_atual": "Antiga@123", "nova_senha": "Nova@1234"},
+            headers=auth_headers,
+        )
+        assert res_pwd.status_code == 200
+        assert res_pwd.json()["message"] == "Senha alterada com sucesso."
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_usuario_repository, None)

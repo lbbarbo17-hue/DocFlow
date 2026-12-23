@@ -46,7 +46,7 @@ export default function AdminArquivosCrudPage() {
   const { setToastMessage } = useApp();
 
   const [connections, setConnections] = useState<HealthConnectionsResponse | null>(null);
-  const [isCheckingConnections, setIsCheckingConnections] = useState(false);
+  const [isCheckingConnections, setIsCheckingConnections] = useState(true);
 
   const [documentos, setDocumentos] = useState<DocumentoResponse[]>([]);
   const [alunos, setAlunos] = useState<AlunoResponse[]>([]);
@@ -109,7 +109,7 @@ export default function AdminArquivosCrudPage() {
         status: 'degraded',
         database: { connected: false, latency_ms: 0, provider: 'Supabase PostgreSQL' },
         auth: { connected: false, provider: 'Supabase Auth' },
-        storage: { connected: false, bucket: 'docflow-documents', provider: 'Cloudflare R2' },
+        storage: { connected: false, bucket: 'docflow-documents', provider: 'Storage Seguro' },
       });
     } finally {
       setIsCheckingConnections(false);
@@ -165,7 +165,7 @@ export default function AdminArquivosCrudPage() {
     if (!selectedFile) {
       setToastMessage({
         title: 'Selecione um arquivo',
-        desc: 'Escolha um arquivo PDF, PNG ou JPG para enviar ao R2.',
+        desc: 'Escolha um arquivo PDF, PNG ou JPG para enviar ao Storage Seguro.',
         type: 'error',
       });
       return;
@@ -196,11 +196,11 @@ export default function AdminArquivosCrudPage() {
 
       setToastMessage({
         title: 'Upload Realizado com Sucesso!',
-        desc: `Documento salvo no Cloudflare R2 e registrado no banco Supabase.`,
+        desc: `Documento salvo no Storage Seguro e registrado no banco Supabase.`,
         type: 'success',
       });
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Falha ao enviar arquivo para o Cloudflare R2.';
+      const msg = err instanceof ApiError ? err.message : 'Falha ao enviar arquivo para o Storage Seguro.';
       setToastMessage({
         title: 'Erro no Upload',
         desc: msg,
@@ -270,7 +270,7 @@ export default function AdminArquivosCrudPage() {
   };
 
   const handleDeleteDocumento = async (docId: string) => {
-    if (!window.confirm('Tem certeza que deseja excluir permanentemente este documento do Supabase e do Cloudflare R2?')) {
+    if (!window.confirm('Tem certeza que deseja excluir permanentemente este documento do banco e do Storage Seguro?')) {
       return;
     }
 
@@ -338,7 +338,7 @@ export default function AdminArquivosCrudPage() {
             <span>Gestão Isolada de Arquivos & Conexões</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-            Ambiente do Administrador para teste em tempo real de Cloudflare R2, Supabase PostgreSQL e Supabase Auth.
+            Ambiente do Administrador para teste em tempo real de Storage Seguro, Supabase PostgreSQL e Supabase Auth.
           </p>
         </div>
 
@@ -368,7 +368,7 @@ export default function AdminArquivosCrudPage() {
                     : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
                 }`}
               >
-                {connections?.database.connected ? 'ONLINE' : 'OFFLINE'}
+                {!connections && isCheckingConnections ? 'VERIFICANDO...' : connections?.database.connected ? 'ONLINE' : 'OFFLINE'}
               </span>
             </div>
             <p className="text-xs font-bold text-slate-800 dark:text-slate-200 mt-1 truncate">
@@ -394,7 +394,7 @@ export default function AdminArquivosCrudPage() {
                     : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
                 }`}
               >
-                {connections?.auth.connected ? 'ONLINE' : 'OFFLINE'}
+                {!connections && isCheckingConnections ? 'VERIFICANDO...' : connections?.auth.connected ? 'ONLINE' : 'OFFLINE'}
               </span>
             </div>
             <p className="text-xs font-bold text-slate-800 dark:text-slate-200 mt-1 truncate">
@@ -420,11 +420,11 @@ export default function AdminArquivosCrudPage() {
                     : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
                 }`}
               >
-                {connections?.storage.connected ? 'ONLINE' : 'OFFLINE'}
+                {!connections && isCheckingConnections ? 'VERIFICANDO...' : connections?.storage.connected ? 'ONLINE' : 'OFFLINE'}
               </span>
             </div>
             <p className="text-xs font-bold text-slate-800 dark:text-slate-200 mt-1 truncate">
-              {connections?.storage.provider || 'Cloudflare R2'}
+              {connections?.storage.provider || 'Storage Seguro'}
             </p>
             <p className="text-[11px] text-slate-400 font-mono truncate">
               {connections?.storage.bucket ? `Bucket: ${connections.storage.bucket}` : 'Sem Bucket Configurado'}
@@ -501,12 +501,12 @@ export default function AdminArquivosCrudPage() {
               {isUploading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Enviando para Cloudflare R2...</span>
+                  <span>Enviando para o Storage Seguro...</span>
                 </>
               ) : (
                 <>
                   <Upload className="w-4 h-4" />
-                  <span>Enviar Documento ao R2</span>
+                  <span>Enviar Documento</span>
                 </>
               )}
             </button>
@@ -654,7 +654,7 @@ export default function AdminArquivosCrudPage() {
                             onClick={() => handleOpenDownloadUrl(doc.id)}
                             disabled={isOperating}
                             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-50"
-                            title="Abrir no Cloudflare R2 via Presigned URL"
+                            title="Abrir arquivo via URL temporária assinada"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </button>

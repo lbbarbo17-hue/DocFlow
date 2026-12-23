@@ -167,6 +167,24 @@ export class ApiError extends Error {
   }
 }
 
+function translateApiErrorMessage(msg: string): string {
+  const lower = msg.toLowerCase();
+  if (
+    lower.includes('not a valid email address') ||
+    lower.includes('must have an @-sign') ||
+    lower.includes('special-use or reserved name')
+  ) {
+    return 'Informe um endereço de e-mail válido.';
+  }
+  if (lower.includes('field required')) {
+    return 'Campo obrigatório não preenchido.';
+  }
+  if (lower.includes('string should have at least')) {
+    return 'O valor informado é muito curto.';
+  }
+  return msg;
+}
+
 export async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -214,9 +232,15 @@ export async function apiRequest<T>(
       if (typeof errorData === 'object' && errorData !== null && 'detail' in errorData) {
         const detail = (errorData as { detail: unknown }).detail;
         if (typeof detail === 'string') {
-          errorDetail = detail;
+          errorDetail = translateApiErrorMessage(detail);
         } else if (Array.isArray(detail)) {
-          errorDetail = detail.map((err) => (typeof err === 'object' && err !== null && 'msg' in err ? String(err.msg) : String(err))).join(', ');
+          const translated = detail
+            .map((err) =>
+              typeof err === 'object' && err !== null && 'msg' in err
+                ? translateApiErrorMessage(String(err.msg))
+                : translateApiErrorMessage(String(err))
+            );
+          errorDetail = Array.from(new Set(translated)).join(' ');
         }
       }
     } catch {
@@ -267,6 +291,21 @@ export const authApi = {
   },
   getAvatarUrl: async (): Promise<{ avatar_url: string }> => {
     return apiRequest<{ avatar_url: string }>('/auth/me/avatar-url');
+  },
+  updateMe: async (payload: { nome?: string }): Promise<AuthUserResponse> => {
+    return apiRequest<AuthUserResponse>('/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+  changePassword: async (
+    senha_atual: string,
+    nova_senha: string
+  ): Promise<{ message: string }> => {
+    return apiRequest<{ message: string }>('/auth/me/password', {
+      method: 'POST',
+      body: JSON.stringify({ senha_atual, nova_senha }),
+    });
   },
   forgotPassword: async (email: string): Promise<{ message: string }> => {
     return apiRequest<{ message: string }>('/auth/forgot-password', {
@@ -526,8 +565,8 @@ export const contratosApi = {
       numero_contrato?: string;
       etapa?: 'CONTRATACAO' | 'VIGENTE' | 'RENOVACAO' | 'ENCERRADO' | 'RESCINDIDO';
       empresa_id?: string | null;
-      instituicao_id?: string;
-      observacoes_contratacao?: string;
+      instituicao_id?: string | null;
+      observacoes_contratacao?: string | null;
     }
   ): Promise<ContratoResponse> => {
     return apiRequest<ContratoResponse>(`/contratos/${contratoId}`, {

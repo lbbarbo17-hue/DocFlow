@@ -31,7 +31,7 @@ export default function StudentHealthCard({ onUploadClick }: StudentHealthCardPr
   const documents = student?.documentos || [];
   const totalDocs = documents.length;
   const approvedDocs = documents.filter((d) => d.status === 'APROVADO').length;
-  const percent = student?.percentualConformidade ?? (totalDocs > 0 ? Math.round((approvedDocs / totalDocs) * 100) : 0);
+  const percent = totalDocs > 0 ? Math.round((approvedDocs / totalDocs) * 100) : 0;
 
   // Ordenação por prioridade de urgência
   const getPriorityScore = (doc: DocumentItem): number => {

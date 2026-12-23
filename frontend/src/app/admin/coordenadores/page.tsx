@@ -147,7 +147,8 @@ export default function CadastrarCoordenadorPage() {
       u.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
       u.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
       u.cargo.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (u.instituicao && u.instituicao.toLowerCase().includes(searchTerm.toLowerCase()))
+      (u.instituicao && u.instituicao.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (u.empresa && u.empresa.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
   const filteredEmpresas = empresas.filter(
@@ -561,7 +562,11 @@ export default function CadastrarCoordenadorPage() {
                       <div className="flex items-center gap-2 mt-1 text-[10px] text-slate-400 dark:text-slate-500">
                         <span>{u.cargo}</span>
                         <span>•</span>
-                        <span className="truncate">{u.instituicao}</span>
+                        <span className="truncate">
+                          {u.affiliationType === 'EMPRESA'
+                            ? u.empresa || 'Empresa não vinculada'
+                            : u.instituicao || 'Instituição não vinculada'}
+                        </span>
                       </div>
                     </div>
                   </div>

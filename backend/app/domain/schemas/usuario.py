@@ -51,3 +51,11 @@ class ChangePasswordRequest(BaseModel):
 
 class UpdateProfileRequest(BaseModel):
     nome: Optional[str] = Field(default=None, min_length=2, max_length=255)
+
+
+class UsuarioAdminUpdate(BaseModel):
+    nome: Optional[str] = Field(default=None, min_length=2, max_length=255)
+    perfil: Optional[PerfilUsuario] = None
+    instituicao_id: Optional[uuid.UUID] = None
+    empresa_id: Optional[uuid.UUID] = None
+    ativo: Optional[bool] = None

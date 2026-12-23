@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/context/AppContext';
 import { UserRole } from '@/lib/types';
-import { authApi, getTenantId } from '@/lib/api';
+import { ApiError, authApi, empresasApi, getTenantId } from '@/lib/api';
 import PageBanner from '@/components/layout/PageBanner';
 import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
 import {
@@ -18,6 +18,10 @@ import {
   Mail,
   Shield,
   Search,
+  Pencil,
+  Trash2,
+  X,
+  Loader2,
 } from 'lucide-react';
 
 const defaultInstitutions = [
@@ -30,10 +34,11 @@ const defaultInstitutions = [
 export default function CadastrarCoordenadorPage() {
   const {
     availableInstitutions,
+    instituicoes,
     empresas,
     systemUsers,
-    addNewSystemUser,
-    addNewEmpresa,
+    createEmpresaInline,
+    refreshBackendData,
     setToastMessage,
     setSystemUsers,
   } = useApp();
@@ -140,6 +145,18 @@ export default function CadastrarCoordenadorPage() {
 
   const [empresaSearchTerm, setEmpresaSearchTerm] = useState('');
 
+  const [editingUser, setEditingUser] = useState<typeof systemUsers[number] | null>(null);
+  const [editUserNome, setEditUserNome] = useState('');
+  const [editUserRole, setEditUserRole] = useState<'COORDENADOR' | 'RH' | 'ADMIN'>('COORDENADOR');
+  const [isSavingUser, setIsSavingUser] = useState(false);
+
+  const [editingEmpresa, setEditingEmpresa] = useState<typeof empresas[number] | null>(null);
+  const [editEmpRazao, setEditEmpRazao] = useState('');
+  const [editEmpFantasia, setEditEmpFantasia] = useState('');
+  const [editEmpCnpj, setEditEmpCnpj] = useState('');
+  const [editEmpCidade, setEditEmpCidade] = useState('');
+  const [isSavingEmp, setIsSavingEmp] = useState(false);
+
   const coordinators = systemUsers.filter((u) => u.role === 'COORDENADOR');
 
   const filteredCoordinators = coordinators.filter(
@@ -190,45 +207,113 @@ export default function CadastrarCoordenadorPage() {
         : entitySelect;
 
     const tenantId = getTenantId() || '6a7eb67b-bddc-4ad1-8898-0106ff268ed5';
-    const perfilApi = role === 'SUPERADMIN' ? 'ADMIN' : 'COORDENADOR';
+    const isUuid = (v?: string | null) =>
+      Boolean(v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v));
+    const matchedInst = instituicoes.find((i) => i.razaoSocial === finalEntity);
+    const matchedEmp = empresas.find((emp) => emp.razaoSocial === finalEntity);
+    const perfilApi =
+      role === 'SUPERADMIN' ? 'ADMIN' : matchedEmp && !matchedInst ? 'RH' : 'COORDENADOR';
 
     try {
-      await authApi.register({
+      const created = await authApi.register({
         tenant_id: tenantId,
         email: email.trim(),
         nome: nome.trim(),
         perfil: perfilApi,
-        senha: senha.trim() || 'DocFlow@2026',
+        senha: senha.trim(),
+        instituicao_id: isUuid(matchedInst?.id) ? matchedInst?.id : undefined,
+        empresa_id: isUuid(matchedEmp?.id) ? matchedEmp?.id : undefined,
       });
-    } catch {
+
+      setSystemUsers((prev) => [
+        ...prev.filter((u) => u.id !== created.id),
+        {
+          id: created.id,
+          nome: created.nome,
+          email: created.email,
+          cargo: cargo.trim() || (perfilApi === 'RH' ? 'Analista de RH' : 'Coordenador Pedagógico'),
+          role: role,
+          status: created.ativo ? 'ATIVO' : 'INATIVO',
+          ultimoAcesso: 'Recente',
+          affiliationType: created.empresa_id ? 'EMPRESA' : 'INSTITUICAO',
+          instituicao: matchedInst?.razaoSocial,
+          instituicaoId: created.instituicao_id || undefined,
+          empresa: matchedEmp?.razaoSocial,
+          empresaId: created.empresa_id || undefined,
+        },
+      ]);
+
+      setToastMessage({
+        title: 'Operador Cadastrado!',
+        desc: `${created.nome} foi credenciado(a) como ${role === 'SUPERADMIN' ? 'Super Admin' : 'Coordenador(a)'}.`,
+        type: 'success',
+      });
+
+      setNome('');
+      setEmail('');
+      setSenha('');
+      setCargo('Coordenador Acadêmico de Estágios');
+      setRole('COORDENADOR');
+      setEntitySelect(institutionsList[0] || '');
+      setCustomEntity('');
+    } catch (err) {
+      setToastMessage({
+        title: 'Erro ao cadastrar operador',
+        desc: err instanceof ApiError ? err.message : 'Não foi possível criar o operador no servidor.',
+        type: 'error',
+      });
+    } finally {
+      setIsSubmitting(false);
     }
-
-    addNewSystemUser({
-      nome: nome.trim(),
-      email: email.trim(),
-      cargo: cargo.trim() || 'Coordenador / RH',
-      role,
-      instituicao: finalEntity,
-      status,
-    });
-
-    setToastMessage({
-      title: 'Operador Cadastrado!',
-      desc: `${nome} foi credenciado(a) como ${role === 'SUPERADMIN' ? 'Super Admin' : 'Coordenador(a)'}.`,
-      type: 'success',
-    });
-
-    setNome('');
-    setEmail('');
-    setSenha('');
-    setCargo('Coordenador Acadêmico de Estágios');
-    setRole('COORDENADOR');
-    setEntitySelect(institutionsList[0] || 'ETEC Politécnica de São Paulo');
-    setCustomEntity('');
-    setIsSubmitting(false);
   };
 
-  const handleEmpresaSubmit = (e: React.FormEvent) => {
+  const handleDeleteUser = async (u: typeof systemUsers[number]) => {
+    if (!window.confirm(`Remover o operador "${u.nome}" (${u.email})?`)) return;
+    try {
+      await authApi.deleteUser(u.id);
+      setSystemUsers((prev) => prev.filter((item) => item.id !== u.id));
+      setToastMessage({
+        title: 'Operador removido',
+        desc: `${u.nome} foi desativado e removido do acesso.`,
+        type: 'success',
+      });
+    } catch (err) {
+      setToastMessage({
+        title: 'Erro ao remover operador',
+        desc: err instanceof ApiError ? err.message : 'Não foi possível remover o operador.',
+        type: 'error',
+      });
+    }
+  };
+
+  const handleSaveEditUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser || !editUserNome.trim()) return;
+    setIsSavingUser(true);
+    try {
+      await authApi.updateUser(editingUser.id, {
+        nome: editUserNome.trim(),
+        perfil: editUserRole,
+      });
+      setEditingUser(null);
+      refreshBackendData();
+      setToastMessage({
+        title: 'Operador atualizado',
+        desc: `Dados de ${editUserNome.trim()} salvos com sucesso.`,
+        type: 'success',
+      });
+    } catch (err) {
+      setToastMessage({
+        title: 'Erro ao atualizar operador',
+        desc: err instanceof ApiError ? err.message : 'Não foi possível salvar as alterações.',
+        type: 'error',
+      });
+    } finally {
+      setIsSavingUser(false);
+    }
+  };
+
+  const handleEmpresaSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!razaoSocial.trim() || !cnpj.trim()) {
       setToastMessage({
@@ -240,34 +325,85 @@ export default function CadastrarCoordenadorPage() {
     }
 
     setIsSubmittingEmpresa(true);
-    const newEmpresaId = `emp-${Date.now()}`;
-    addNewEmpresa({
-      id: newEmpresaId,
-      razaoSocial: razaoSocial.trim(),
-      nomeFantasia: nomeFantasia.trim() || razaoSocial.trim(),
-      cnpj: cnpj.trim(),
-      ramoAtuacao: ramoAtuacao.trim(),
-      contatoRh: contatoRh.trim(),
-      emailRh: emailRh.trim(),
-      telefone: telefone.trim(),
-      cidadeUf: cidadeUf.trim(),
-    });
+    try {
+      const created = await createEmpresaInline({
+        razaoSocial: razaoSocial.trim(),
+        nomeFantasia: nomeFantasia.trim() || razaoSocial.trim(),
+        cnpj: cnpj.trim(),
+        cidade: cidadeUf.trim() || undefined,
+      });
 
-    setToastMessage({
-      title: 'Empresa Concedente Cadastrada!',
-      desc: `${razaoSocial} foi adicionada ao ecossistema DocFlow.`,
-      type: 'success',
-    });
+      setToastMessage({
+        title: 'Empresa Concedente Cadastrada!',
+        desc: `${created.razaoSocial} foi salva no servidor.`,
+        type: 'success',
+      });
 
-    setRazaoSocial('');
-    setNomeFantasia('');
-    setCnpj('');
-    setRamoAtuacao('Tecnologia da Informação & Software');
-    setContatoRh('');
-    setEmailRh('');
-    setTelefone('');
-    setCidadeUf('São Paulo / SP');
-    setIsSubmittingEmpresa(false);
+      setRazaoSocial('');
+      setNomeFantasia('');
+      setCnpj('');
+      setRamoAtuacao('Tecnologia da Informação & Software');
+      setContatoRh('');
+      setEmailRh('');
+      setTelefone('');
+      setCidadeUf('São Paulo / SP');
+    } catch (err) {
+      setToastMessage({
+        title: 'Erro ao cadastrar empresa',
+        desc: err instanceof ApiError ? err.message : 'Não foi possível salvar a empresa no servidor.',
+        type: 'error',
+      });
+    } finally {
+      setIsSubmittingEmpresa(false);
+    }
+  };
+
+  const handleSaveEditEmpresa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingEmpresa || !editEmpRazao.trim() || !editEmpCnpj.trim()) return;
+    setIsSavingEmp(true);
+    try {
+      await empresasApi.update(editingEmpresa.id, {
+        razao_social: editEmpRazao.trim(),
+        nome_fantasia: editEmpFantasia.trim() || undefined,
+        cnpj: editEmpCnpj.trim(),
+        cidade: editEmpCidade.trim() || undefined,
+      });
+      setEditingEmpresa(null);
+      refreshBackendData();
+      setToastMessage({
+        title: 'Empresa atualizada',
+        desc: `${editEmpRazao.trim()} salva com sucesso.`,
+        type: 'success',
+      });
+    } catch (err) {
+      setToastMessage({
+        title: 'Erro ao atualizar empresa',
+        desc: err instanceof ApiError ? err.message : 'Não foi possível salvar a empresa.',
+        type: 'error',
+      });
+    } finally {
+      setIsSavingEmp(false);
+    }
+  };
+
+  const handleDeleteEmpresa = async (emp: typeof empresas[number]) => {
+    if (!window.confirm(`Remover a empresa "${emp.razaoSocial}"?`)) return;
+    try {
+      await empresasApi.delete(emp.id);
+      refreshBackendData();
+      setToastMessage({
+        title: 'Empresa removida',
+        desc: `${emp.razaoSocial} foi removida do catálogo.`,
+        type: 'success',
+      });
+    } catch (err) {
+      setToastMessage({
+        title: 'Erro ao remover empresa',
+        desc: err instanceof ApiError ? err.message : 'Não foi possível remover a empresa.',
+        type: 'error',
+      });
+    }
   };
 
   return (
@@ -569,6 +705,36 @@ export default function CadastrarCoordenadorPage() {
                         </span>
                       </div>
                     </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingUser(u);
+                          setEditUserNome(u.nome);
+                          setEditUserRole(
+                            u.role === 'SUPERADMIN'
+                              ? 'ADMIN'
+                              : u.affiliationType === 'EMPRESA'
+                              ? 'RH'
+                              : 'COORDENADOR'
+                          );
+                        }}
+                        className="p-2 rounded-lg text-slate-400 hover:text-[#085078] dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        title="Editar operador"
+                        aria-label="Editar operador"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteUser(u)}
+                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                        title="Remover operador"
+                        aria-label="Remover operador"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -790,10 +956,169 @@ export default function CadastrarCoordenadorPage() {
                         )}
                       </div>
                     </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingEmpresa(emp);
+                          setEditEmpRazao(emp.razaoSocial);
+                          setEditEmpFantasia(emp.nomeFantasia || '');
+                          setEditEmpCnpj(emp.cnpj);
+                          setEditEmpCidade(emp.cidade || emp.cidadeUf || '');
+                        }}
+                        className="p-2 rounded-lg text-slate-400 hover:text-[#085078] dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        title="Editar empresa"
+                        aria-label="Editar empresa"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteEmpresa(emp)}
+                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                        title="Remover empresa"
+                        aria-label="Remover empresa"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {editingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Editar Operador</h3>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditUser} className="p-5 space-y-4 text-xs">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block">Nome</label>
+                <input
+                  type="text"
+                  required
+                  value={editUserNome}
+                  onChange={(e) => setEditUserNome(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block">Perfil</label>
+                <EnterpriseSelect
+                  ariaLabel="Perfil do operador"
+                  value={editUserRole}
+                  onChange={(val) => setEditUserRole(val as 'COORDENADOR' | 'RH' | 'ADMIN')}
+                  options={[
+                    { value: 'COORDENADOR', label: 'Coordenador (Instituição)' },
+                    { value: 'RH', label: 'RH (Empresa Concedente)' },
+                    { value: 'ADMIN', label: 'Super Administrador' },
+                  ]}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingUser}
+                  className="px-4 py-2 rounded-lg bg-[#085078] hover:bg-[#063f60] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {isSavingUser && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Salvar</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingEmpresa && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Editar Empresa</h3>
+              <button
+                type="button"
+                onClick={() => setEditingEmpresa(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditEmpresa} className="p-5 space-y-3 text-xs">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block">Razão Social</label>
+                <input
+                  type="text"
+                  required
+                  value={editEmpRazao}
+                  onChange={(e) => setEditEmpRazao(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block">Nome Fantasia</label>
+                <input
+                  type="text"
+                  value={editEmpFantasia}
+                  onChange={(e) => setEditEmpFantasia(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block">CNPJ</label>
+                <input
+                  type="text"
+                  required
+                  value={editEmpCnpj}
+                  onChange={(e) => setEditEmpCnpj(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 font-mono text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block">Cidade / UF</label>
+                <input
+                  type="text"
+                  value={editEmpCidade}
+                  onChange={(e) => setEditEmpCidade(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingEmpresa(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingEmp}
+                  className="px-4 py-2 rounded-lg bg-[#085078] hover:bg-[#063f60] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {isSavingEmp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Salvar</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

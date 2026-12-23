@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { Search, X, Loader2, AlertTriangle } from 'lucide-react';
+import { Search, X, Loader2, AlertTriangle, Download } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { alunosApi, ApiError } from '@/lib/api';
 import { cn, scrollToTop } from '@/lib/utils';
 import { TipoVinculo } from '@/lib/types';
 import DossierViewer from './DossierViewer';
@@ -70,6 +71,35 @@ export default function StudentMasterList({
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
+
+  const handleExportCsv = async () => {
+    setIsExportingCsv(true);
+    try {
+      const blob = await alunosApi.exportCsv();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'relatorio_estudantes.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setToastMessage({
+        title: 'Relatório exportado',
+        desc: 'Download do arquivo relatorio_estudantes.csv iniciado.',
+        type: 'success',
+      });
+    } catch (err) {
+      setToastMessage({
+        title: 'Erro ao exportar CSV',
+        desc: err instanceof ApiError ? err.message : 'Não foi possível gerar o relatório.',
+        type: 'error',
+      });
+    } finally {
+      setIsExportingCsv(false);
+    }
+  };
 
   useEffect(() => {
     if (initialStudentId) {
@@ -572,6 +602,23 @@ export default function StudentMasterList({
               }
             />
           </div>
+
+          {currentRole !== 'ESTUDANTE' && (
+            <button
+              type="button"
+              disabled={isExportingCsv}
+              onClick={handleExportCsv}
+              className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+              title="Exportar lista de estudantes em CSV"
+            >
+              {isExportingCsv ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              <span>Exportar CSV</span>
+            </button>
+          )}
         </div>
       </div>
 

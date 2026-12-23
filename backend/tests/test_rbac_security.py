@@ -294,3 +294,73 @@ async def test_documento_download_url_redacted_flag(
     finally:
         app.dependency_overrides.pop(get_documento_repository, None)
         app.dependency_overrides.pop(get_storage_service, None)
+
+
+@pytest.mark.asyncio
+async def test_admin_user_crud_rbac_and_self_delete(
+    async_client: httpx.AsyncClient,
+    sample_tenant_id: uuid.UUID,
+    auth_headers: dict,
+    monkeypatch,
+):
+    from app.application.services.auth_service import SupabaseAuthService
+
+    coord = _make_user(PerfilUsuario.COORDENADOR, tenant_id=sample_tenant_id, email="c@docflow.com.br")
+    app.dependency_overrides[get_current_user] = lambda: coord
+    try:
+        r_forb_patch = await async_client.patch(
+            f"/api/v1/auth/users/{uuid.uuid4()}",
+            json={"nome": "Novo Nome"},
+            headers=auth_headers,
+        )
+        assert r_forb_patch.status_code == 403
+        r_forb_del = await async_client.delete(
+            f"/api/v1/auth/users/{uuid.uuid4()}",
+            headers=auth_headers,
+        )
+        assert r_forb_del.status_code == 403
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+    now = datetime.now(timezone.utc)
+    admin = _make_user(PerfilUsuario.ADMIN, tenant_id=sample_tenant_id, email="admin@docflow.com.br")
+    admin.created_at = now
+    admin.updated_at = now
+
+    target = _make_user(PerfilUsuario.COORDENADOR, tenant_id=sample_tenant_id, email="alvo@docflow.com.br")
+    target.supabase_user_id = uuid.uuid4()
+    target.created_at = now
+    target.updated_at = now
+
+    mock_repo = AsyncMock()
+    mock_repo.get_by_id.return_value = target
+    mock_repo.update.side_effect = lambda u: u
+    mock_repo.delete.return_value = True
+
+    deleted_uids = []
+
+    async def fake_delete_sb(uid: uuid.UUID):
+        deleted_uids.append(uid)
+        return True
+
+    monkeypatch.setattr(SupabaseAuthService, "delete_user", fake_delete_sb)
+    app.dependency_overrides[get_current_user] = lambda: admin
+    app.dependency_overrides[get_usuario_repository] = lambda: mock_repo
+    try:
+        r_self = await async_client.delete(f"/api/v1/auth/users/{admin.id}", headers=auth_headers)
+        assert r_self.status_code == 400
+
+        r_upd = await async_client.patch(
+            f"/api/v1/auth/users/{target.id}",
+            json={"nome": "Alvo Atualizado"},
+            headers=auth_headers,
+        )
+        assert r_upd.status_code == 200
+        assert r_upd.json()["nome"] == "Alvo Atualizado"
+
+        r_del = await async_client.delete(f"/api/v1/auth/users/{target.id}", headers=auth_headers)
+        assert r_del.status_code == 204
+        assert target.supabase_user_id in deleted_uids
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_usuario_repository, None)

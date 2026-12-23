@@ -82,6 +82,6 @@ class SupabaseAuthService:
             if response.status_code != 200:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Credenciais invalidas no Supabase Auth."
+                    detail="E-mail ou senha inválidos."
                 )
             return response.json()

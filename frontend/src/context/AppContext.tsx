@@ -19,15 +19,6 @@ import {
   SolicitacaoDocumentoItem,
   FaseDocumentoContrato,
 } from '@/lib/types';
-import {
-  CURRENT_STUDENT,
-  INITIAL_STUDENTS,
-  INITIAL_TURMAS,
-  INITIAL_EMPRESAS,
-  INITIAL_INSTITUICOES,
-  INITIAL_AUDIT_LOGS,
-  INITIAL_SYSTEM_USERS,
-} from '@/lib/mockData';
 import { computeSHA256, generateStorageUUID } from '@/lib/utils';
 import {
   alunosApi,
@@ -39,6 +30,7 @@ import {
   empresasApi,
   solicitacoesApi,
   authApi,
+  clearAuthSession,
   getAuthToken,
   ApiError,
   AlunoResponse,
@@ -49,6 +41,24 @@ import {
   AuditLogBackendResponse,
   AuthUserResponse,
 } from '@/lib/api';
+
+const EMPTY_STUDENT: Student = {
+  id: '',
+  nome: '',
+  email: '',
+  cpf: '',
+  matricula: '',
+  tipoVinculo: 'APRENDIZ',
+  turmaId: '',
+  turmaNome: '',
+  curso: '',
+  empresa: '',
+  instituicao: '',
+  percentualConformidade: 0,
+  nivelRisco: 'BAIXO',
+  statusGeral: 'PENDENTE',
+  documentos: [],
+};
 import {
   computeStudentCompliance,
   createDefaultStudentDocuments,
@@ -353,8 +363,12 @@ interface AppContextType {
   setSolicitacoesDirect: (items: SolicitacaoDocumentoItem[]) => void;
   setSystemUsers: React.Dispatch<React.SetStateAction<SystemUser[]>>;
   setActiveCoordinatorUserId: (id: string | null) => void;
+  isAuthReady: boolean;
+  isAuthenticated: boolean;
+  isSyncingData: boolean;
+  markAuthenticated: (role: UserRole) => void;
+  refreshBackendData: () => void;
   logout: () => void;
-  loginUser: (email: string) => { role: UserRole; route: string; user?: SystemUser | Student };
   updateStudent: (
     studentId: string,
     data: {
@@ -385,16 +399,11 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [currentRole, setCurrentRoleState] = useState<UserRole>('SUPERADMIN');
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedRole = localStorage.getItem('docflow_user_role') as UserRole | null;
-      if (savedRole && (savedRole === 'SUPERADMIN' || savedRole === 'COORDENADOR' || savedRole === 'ESTUDANTE')) {
-        setCurrentRoleState(savedRole);
-      }
-    }
-  }, []);
+  const [currentRole, setCurrentRoleState] = useState<UserRole>('ESTUDANTE');
+  const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [isSyncingData, setIsSyncingData] = useState<boolean>(false);
+  const [authSessionVersion, setAuthSessionVersion] = useState<number>(0);
 
   const setCurrentRole = (role: UserRole) => {
     setCurrentRoleState(role);
@@ -404,44 +413,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const markAuthenticated = (role: UserRole) => {
+    setCurrentRoleState(role);
+    setIsAuthenticated(true);
+    setIsAuthReady(true);
+    setAuthSessionVersion((v) => v + 1);
+  };
+
+  const refreshBackendData = () => {
+    setAuthSessionVersion((v) => v + 1);
+  };
+
   const logout = () => {
     if (typeof window !== 'undefined') {
-      localStorage.removeItem('docflow_access_token');
-      localStorage.removeItem('docflow_tenant_id');
-      localStorage.removeItem('docflow_current_user');
-      localStorage.removeItem('docflow_user_role');
-      localStorage.removeItem('docflow_current_role');
-      localStorage.removeItem('docflow_current_student_id');
-      localStorage.removeItem('docflow_student_data');
+      clearAuthSession();
       localStorage.removeItem('docflow_active_coord_id');
       localStorage.removeItem('docflow_active_institution');
+      localStorage.removeItem('docflow_students');
+      localStorage.removeItem('docflow_solicitacoes');
+      localStorage.removeItem('docflow_system_users');
+      localStorage.removeItem('docflow_audit_logs');
+      localStorage.removeItem('docflow_turmas');
+      localStorage.removeItem('docflow_empresas');
+      localStorage.removeItem('docflow_instituicoes');
     }
+    setIsAuthenticated(false);
+    setIsSyncingData(false);
     setActiveCoordinatorUserId(null);
-    setStudent(CURRENT_STUDENT);
+    setActiveInstitution('');
+    setStudent(EMPTY_STUDENT);
+    setRawStudentsList([]);
+    setRawTurmas([]);
+    setEmpresas([]);
+    setInstituicoes([]);
+    setSystemUsers([]);
+    setAuditLogs([]);
+    setSolicitacoes([]);
     setCurrentRoleState('ESTUDANTE');
+    setAuthSessionVersion((v) => v + 1);
   };
-  const [student, setStudent] = useState<Student>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('docflow_student_data');
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (parsed && parsed.nome) return parsed;
-        } catch {
-        }
-      }
-    }
-    return CURRENT_STUDENT;
-  });
-  const [rawStudentsList, setRawStudentsList] = useState<Student[]>(INITIAL_STUDENTS);
-  const [rawTurmas, setRawTurmas] = useState<Turma[]>(INITIAL_TURMAS);
-  const [activeInstitution, setActiveInstitution] = useState<string>('ETEC Politécnica de São Paulo');
+  const [student, setStudent] = useState<Student>(EMPTY_STUDENT);
+  const [rawStudentsList, setRawStudentsList] = useState<Student[]>([]);
+  const [rawTurmas, setRawTurmas] = useState<Turma[]>([]);
+  const [activeInstitution, setActiveInstitution] = useState<string>('');
   const [superAdminInstitutionFilter, setSuperAdminInstitutionFilter] = useState<string>('ALL');
   const [activeCoordinatorUserId, setActiveCoordinatorUserId] = useState<string | null>(null);
-  const [empresas, setEmpresas] = useState<Empresa[]>(INITIAL_EMPRESAS);
-  const [instituicoes, setInstituicoes] = useState<Instituicao[]>(INITIAL_INSTITUICOES);
-  const [systemUsers, setSystemUsers] = useState<SystemUser[]>(INITIAL_SYSTEM_USERS);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(INITIAL_AUDIT_LOGS);
+  const [empresas, setEmpresas] = useState<Empresa[]>([]);
+  const [instituicoes, setInstituicoes] = useState<Instituicao[]>([]);
+  const [systemUsers, setSystemUsers] = useState<SystemUser[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [solicitacoes, setSolicitacoes] = useState<SolicitacaoDocumentoItem[]>([]);
   const [isLgpdRedactionActive, setIsLgpdRedactionActive] = useState<boolean>(false);
   const [theme, setThemeState] = useState<'light' | 'dark'>('light');
@@ -459,15 +479,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let isCancelled = false;
 
     async function syncBackendData() {
-      if (!getAuthToken()) return;
+      if (!isAuthReady || !getAuthToken()) return;
+      setIsSyncingData(true);
       try {
+        const isStudent = currentRole === 'ESTUDANTE';
         const [alunosData, docsData, contratosData, auditData, turmasData, usersData, instData, empData, solicitacoesRes] = await Promise.all([
           alunosApi.list().catch(() => []),
           documentosApi.listAll().catch(() => []),
           contratosApi.list().catch(() => []),
-          auditoriaApi.list().catch(() => []),
+          isStudent ? Promise.resolve([]) : auditoriaApi.list().catch(() => []),
           turmasApi.list().catch(() => []),
-          authApi.listUsers().catch(() => []),
+          isStudent ? Promise.resolve([]) : authApi.listUsers().catch(() => []),
           instituicoesApi.list().catch(() => []),
           empresasApi.list().catch(() => []),
           solicitacoesApi
@@ -482,7 +504,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setSolicitacoes(solicitacoesRes.data.map(mapSolicitacaoResponseToItem));
         }
 
-        let mergedInsts: Instituicao[] = INITIAL_INSTITUICOES;
+        let mergedInsts: Instituicao[] = [];
         if (instData && instData.length > 0) {
           const mappedInsts: Instituicao[] = instData.map((i: InstituicaoResponse) => ({
             id: i.id,
@@ -504,7 +526,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           });
         }
 
-        let mergedEmps: Empresa[] = INITIAL_EMPRESAS;
+        let mergedEmps: Empresa[] = [];
         if (empData && empData.length > 0) {
           const mappedEmps: Empresa[] = empData.map((e: EmpresaResponse) => ({
             id: e.id,
@@ -595,7 +617,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           });
         }
 
-        let mergedTurmasList: Turma[] = INITIAL_TURMAS;
+        let mergedTurmasList: Turma[] = [];
         if (turmasData && turmasData.length > 0) {
           const mappedTurmas: Turma[] = turmasData.map((t) => {
             const turmasAlunos = (alunosData || []).filter((a) => a.turma_id === t.id);
@@ -689,6 +711,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } catch {
+      } finally {
+        if (!isCancelled) {
+          setIsSyncingData(false);
+        }
       }
     }
 
@@ -697,7 +723,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       isCancelled = true;
     };
-  }, [currentRole, activeCoordinatorUserId]);
+  }, [isAuthReady, currentRole, activeCoordinatorUserId, authSessionVersion]);
 
   const availableInstitutions = useMemo(() => {
     const set = new Set<string>();
@@ -828,6 +854,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
+      const token = getAuthToken();
+      if (!token) {
+        setIsAuthenticated(false);
+        setCurrentRoleState('ESTUDANTE');
+        setStudent(EMPTY_STUDENT);
+        return;
+      }
+
+      setIsAuthenticated(true);
+
+      const savedStudentData = localStorage.getItem('docflow_student_data');
+      if (savedStudentData) {
+        try {
+          const parsedStudent = JSON.parse(savedStudentData);
+          if (parsedStudent && parsedStudent.nome) {
+            setStudent(parsedStudent);
+          }
+        } catch {}
+      }
       const savedUsers = localStorage.getItem('docflow_system_users');
       if (savedUsers) {
         const parsed = JSON.parse(savedUsers);
@@ -873,7 +918,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const savedRole = (localStorage.getItem('docflow_user_role') ||
         localStorage.getItem('docflow_current_role')) as UserRole | null;
       if (savedRole && ['SUPERADMIN', 'COORDENADOR', 'ESTUDANTE'].includes(savedRole)) {
-        setCurrentRole(savedRole);
+        setCurrentRoleState(savedRole);
       }
       const savedCoordId = localStorage.getItem('docflow_active_coord_id');
       if (savedCoordId) {
@@ -886,6 +931,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
     } finally {
       isHydratedRef.current = true;
+      setIsAuthReady(true);
     }
   }, []);
 
@@ -2257,14 +2303,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         cargo: currentCoordinatorUser.cargo,
       };
     }
+    const savedAuthUser = (() => {
+      if (typeof window === 'undefined') return null;
+      try {
+        const raw = localStorage.getItem('docflow_current_user');
+        return raw ? (JSON.parse(raw) as Partial<AuthUserResponse>) : null;
+      } catch {
+        return null;
+      }
+    })();
+
     const adminUser = systemUsers.find((u) => u.role === 'SUPERADMIN') || systemUsers[0];
     return {
-      nome: adminUser?.nome || 'Super Administrador DocFlow',
-      email: adminUser?.email || 'admin.global@docflow.com.br',
-      telefone: adminUser?.telefone || '(11) 91234-5678',
-      cpf: adminUser?.cpf || '000.111.222-33',
+      nome: adminUser?.nome || savedAuthUser?.nome || 'Administrador',
+      email: adminUser?.email || savedAuthUser?.email || '',
+      telefone: adminUser?.telefone || '',
+      cpf: adminUser?.cpf || '',
       avatarUrl: adminUser?.avatarUrl || '',
-      cargo: adminUser?.cargo || 'Diretor de Conformidade & Tecnologia',
+      cargo: adminUser?.cargo || 'Super Administrador',
     };
   }, [currentRole, student, currentCoordinatorUser, systemUsers]);
 
@@ -2383,207 +2439,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  const loginUser = (
-    email: string
-  ): { role: UserRole; route: string; user?: SystemUser | Student } => {
-    const emailClean = email.trim().toLowerCase();
-
-    const allUsers: SystemUser[] = [...systemUsers];
-    try {
-      if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('docflow_system_users');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) {
-            parsed.forEach((u: SystemUser) => {
-              if (
-                !allUsers.some(
-                  (existing) =>
-                    existing.id === u.id || existing.email.toLowerCase() === u.email.toLowerCase()
-                )
-              ) {
-                allUsers.push(u);
-              }
-            });
-          }
-        }
-      }
-    } catch {}
-
-    const foundSystemUser = allUsers.find(
-      (u) =>
-        u.email.trim().toLowerCase() === emailClean &&
-        (u.role === 'COORDENADOR' || u.role === 'SUPERADMIN')
-    );
-
-    if (foundSystemUser) {
-      setCurrentRole(foundSystemUser.role);
-      try {
-        localStorage.setItem('docflow_user_role', foundSystemUser.role);
-        localStorage.setItem('docflow_current_role', foundSystemUser.role);
-      } catch {}
-
-      if (foundSystemUser.role === 'COORDENADOR') {
-        setActiveCoordinatorUserId(foundSystemUser.id);
-        try {
-          localStorage.setItem('docflow_active_coord_id', foundSystemUser.id);
-        } catch {}
-
-        if (foundSystemUser.instituicao) {
-          setActiveInstitution(foundSystemUser.instituicao);
-          try {
-            localStorage.setItem('docflow_active_institution', foundSystemUser.instituicao);
-          } catch {}
-        }
-        return {
-          role: 'COORDENADOR',
-          route: '/coordenador',
-          user: foundSystemUser,
-        };
-      } else {
-        return {
-          role: 'SUPERADMIN',
-          route: '/admin',
-          user: foundSystemUser,
-        };
-      }
-    }
-
-    const allStudents: Student[] = [...rawStudentsList];
-    try {
-      if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('docflow_students');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) {
-            parsed.forEach((s: Student) => {
-              if (
-                !allStudents.some(
-                  (existing) =>
-                    existing.id === s.id || existing.email.toLowerCase() === s.email.toLowerCase()
-                )
-              ) {
-                allStudents.push(s);
-              }
-            });
-          }
-        }
-      }
-    } catch {}
-
-    const foundStudent =
-      allStudents.find((s) => s.email.trim().toLowerCase() === emailClean) ||
-      (emailClean.includes('beatriz')
-        ? allStudents.find((s) => s.email.toLowerCase().includes('beatriz'))
-        : undefined);
-
-    if (foundStudent) {
-      setCurrentRole('ESTUDANTE');
-      setStudent(foundStudent);
-      try {
-        localStorage.setItem('docflow_user_role', 'ESTUDANTE');
-        localStorage.setItem('docflow_current_role', 'ESTUDANTE');
-        localStorage.setItem('docflow_current_student_id', foundStudent.id);
-        localStorage.setItem('docflow_student_data', JSON.stringify(foundStudent));
-        localStorage.setItem(
-          'docflow_current_user',
-          JSON.stringify({
-            id: foundStudent.id,
-            email: foundStudent.email,
-            nome: foundStudent.nome,
-            perfil: 'ESTUDANTE',
-          })
-        );
-      } catch {}
-      if (foundStudent.instituicao) {
-        setActiveInstitution(foundStudent.instituicao);
-        try {
-          localStorage.setItem('docflow_active_institution', foundStudent.instituicao);
-        } catch {}
-      }
-      return {
-        role: 'ESTUDANTE',
-        route: '/estudante',
-        user: foundStudent,
-      };
-    }
-
-    if (
-      emailClean.includes('aluno') ||
-      emailClean.includes('estudante') ||
-      emailClean.includes('aprendiz') ||
-      emailClean.includes('estag')
-    ) {
-      setCurrentRole('ESTUDANTE');
-      const fallbackStudent: Student = {
-        ...CURRENT_STUDENT,
-        id: 'std-fallback',
-        nome: emailClean.split('@')[0],
-        email: emailClean,
-        instituicao: 'ETEC Politécnica de São Paulo',
-        turmaNome: 'Técnico em Desenvolvimento de Sistemas',
-        curso: 'Técnico em Desenvolvimento de Sistemas',
-      };
-      setStudent(fallbackStudent);
-      try {
-        localStorage.setItem('docflow_user_role', 'ESTUDANTE');
-        localStorage.setItem('docflow_current_role', 'ESTUDANTE');
-        localStorage.setItem('docflow_current_student_id', fallbackStudent.id);
-        localStorage.setItem('docflow_student_data', JSON.stringify(fallbackStudent));
-        localStorage.setItem(
-          'docflow_current_user',
-          JSON.stringify({
-            id: fallbackStudent.id,
-            email: fallbackStudent.email,
-            nome: fallbackStudent.nome,
-            perfil: 'ESTUDANTE',
-          })
-        );
-      } catch {}
-      return { role: 'ESTUDANTE', route: '/estudante', user: fallbackStudent };
-    }
-
-    if (
-      emailClean.includes('admin') ||
-      emailClean.includes('super') ||
-      emailClean.includes('root') ||
-      emailClean.includes('diretor')
-    ) {
-      setCurrentRole('SUPERADMIN');
-      const fallbackAdmin: SystemUser = {
-        id: 'usr-admin-fallback',
-        nome: 'Super Administrador',
-        email: emailClean,
-        role: 'SUPERADMIN',
-        cargo: 'Super Administrador do Sistema',
-        status: 'ATIVO',
-        ultimoAcesso: 'Agora mesmo',
-        instituicao: 'Todas as Instituições (Global)',
-      };
-      try {
-        localStorage.setItem('docflow_current_role', 'SUPERADMIN');
-      } catch {}
-      return { role: 'SUPERADMIN', route: '/admin', user: fallbackAdmin };
-    }
-
-    setCurrentRole('COORDENADOR');
-    const fallbackCoord: SystemUser = {
-      id: 'usr-coord-fallback',
-      nome: emailClean.split('@')[0].replace('.', ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-      email: emailClean,
-      role: 'COORDENADOR',
-      cargo: 'Coordenador Pedagógico',
-      status: 'ATIVO',
-      ultimoAcesso: 'Agora mesmo',
-      instituicao: 'ETEC Politécnica de São Paulo',
-    };
-    try {
-      localStorage.setItem('docflow_current_role', 'COORDENADOR');
-      localStorage.setItem('docflow_active_institution', 'ETEC Politécnica de São Paulo');
-    } catch {}
-    return { role: 'COORDENADOR', route: '/coordenador', user: fallbackCoord };
-  };
-
   return (
     <AppContext.Provider
       value={{
@@ -2643,8 +2498,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         selectStudent,
         setStudentDirect,
         setSolicitacoesDirect,
+        isAuthReady,
+        isAuthenticated,
+        isSyncingData,
+        markAuthenticated,
+        refreshBackendData,
         logout,
-        loginUser,
         setActiveCoordinatorUserId,
         updateStudent,
         syncStudentContrato,

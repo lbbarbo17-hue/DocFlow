@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 import pytest
 import httpx
@@ -7,7 +8,10 @@ from app.domain.enums import PerfilUsuario
 from app.infrastructure.api.dependencies import (
     get_aluno_repository,
     get_current_user,
+    get_db,
     get_documento_repository,
+    get_empresa_repository,
+    get_usuario_repository,
 )
 from app.infrastructure.database.models.usuario import Usuario
 
@@ -112,3 +116,77 @@ async def test_estudante_cannot_read_another_estudante(
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_aluno_repository, None)
+
+
+@pytest.mark.asyncio
+async def test_estudante_cannot_create_audit_log(
+    async_client: httpx.AsyncClient,
+    sample_tenant_id: uuid.UUID,
+    auth_headers: dict,
+):
+    estudante = _make_user(PerfilUsuario.ESTUDANTE, tenant_id=sample_tenant_id, email="aluno@docflow.test")
+    mock_db = AsyncMock()
+    app.dependency_overrides[get_current_user] = lambda: estudante
+    app.dependency_overrides[get_db] = lambda: mock_db
+    try:
+        res = await async_client.post(
+            "/api/v1/auditoria",
+            json={
+                "action": "FORGED_ACTION",
+                "resource_type": "Documento",
+                "user_id": str(uuid.uuid4()),
+            },
+            headers=auth_headers,
+        )
+        assert res.status_code == 403
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.mark.asyncio
+async def test_login_nonexistent_email_returns_401_generic(
+    async_client: httpx.AsyncClient,
+):
+    mock_user_repo = AsyncMock()
+    mock_user_repo.get_by_email.return_value = None
+    app.dependency_overrides[get_usuario_repository] = lambda: mock_user_repo
+    try:
+        res = await async_client.post(
+            "/api/v1/auth/login",
+            json={"email": "naoexiste@docflow.com.br", "senha": "Password123!"},
+        )
+        assert res.status_code == 401
+        assert res.json()["detail"] == "E-mail ou senha inválidos."
+    finally:
+        app.dependency_overrides.pop(get_usuario_repository, None)
+
+
+@pytest.mark.asyncio
+async def test_list_empresas_returns_200_with_legacy_cnpj(
+    async_client: httpx.AsyncClient,
+    sample_tenant_id: uuid.UUID,
+    auth_headers: dict,
+):
+    now = datetime.now(timezone.utc)
+    empresa = MagicMock()
+    empresa.id = uuid.uuid4()
+    empresa.tenant_id = sample_tenant_id
+    empresa.razao_social = "TechCorp Legada"
+    empresa.nome_fantasia = "TechCorp"
+    empresa.cnpj = "12.345.678/0001-90"
+    empresa.cidade = "Sao Paulo/SP"
+    empresa.ramo_atividade = "Tecnologia"
+    empresa.ativo = True
+    empresa.created_at = now
+    empresa.updated_at = now
+
+    mock_repo = AsyncMock()
+    mock_repo.list_all.return_value = [empresa]
+    app.dependency_overrides[get_empresa_repository] = lambda: mock_repo
+    try:
+        res = await async_client.get("/api/v1/empresas", headers=auth_headers)
+        assert res.status_code == 200
+        assert res.json()[0]["cnpj"] == "12.345.678/0001-90"
+    finally:
+        app.dependency_overrides.pop(get_empresa_repository, None)

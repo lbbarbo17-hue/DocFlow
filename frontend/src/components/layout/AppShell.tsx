@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useRef, useEffect } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import Header from '@/components/layout/Header';
 import BottomNav from '@/components/layout/BottomNav';
@@ -10,8 +11,11 @@ import { isPublicAuthRoute } from '@/shared/config/navigation';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { currentRole } = useApp();
+  const router = useRouter();
+  const { currentRole, isAuthReady, isAuthenticated } = useApp();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const isAuthPage = isPublicAuthRoute(pathname);
 
   useEffect(() => {
     if (scrollContainerRef.current) {
@@ -20,10 +24,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [pathname]);
 
-  const isAuthPage = isPublicAuthRoute(pathname);
+  useEffect(() => {
+    if (!isAuthPage && isAuthReady && !isAuthenticated) {
+      router.replace('/login');
+    }
+  }, [isAuthPage, isAuthReady, isAuthenticated, router]);
 
   if (isAuthPage) {
     return <main className="min-h-screen w-full">{children}</main>;
+  }
+
+  if (!isAuthReady || !isAuthenticated) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300">
+        <Loader2 className="w-6 h-6 animate-spin text-[#085078] dark:text-cyan-400" />
+        <p className="text-xs font-medium">
+          {!isAuthReady ? 'Verificando sessão...' : 'Redirecionando para o login...'}
+        </p>
+      </div>
+    );
   }
 
   const isEstudanteRoute = pathname.startsWith('/estudante');

@@ -20,18 +20,16 @@ import {
 } from '@/lib/api';
 import { mapAlunoResponseToStudent } from '@/context/AppContext';
 import { mapSolicitacaoResponseToItem } from '@/domains/solicitacoes/domain/solicitacaoRules';
-import { CURRENT_STUDENT, INITIAL_STUDENTS } from '@/lib/mockData';
 import confetti from 'canvas-confetti';
 import { Loader2, AlertCircle } from 'lucide-react';
 
 export default function Login() {
   const router = useRouter();
   const {
-    setCurrentRole,
+    markAuthenticated,
     setToastMessage,
     setStudentDirect,
     setSolicitacoesDirect,
-    loginUser,
     setSystemUsers,
     setActiveCoordinatorUserId,
     setActiveInstitution,
@@ -96,7 +94,7 @@ export default function Login() {
         localStorage.setItem('docflow_current_role', role);
       }
 
-      setCurrentRole(role);
+      markAuthenticated(role);
 
       const [instsData, empsData, turmasData] = await Promise.all([
         instituicoesApi.list().catch(() => []),
@@ -215,17 +213,23 @@ export default function Login() {
             );
             setStudentDirect(mapped);
           } else {
-            const localMatch = INITIAL_STUDENTS.find(
-              (s) => s.email.toLowerCase() === emailClean.toLowerCase()
-            );
-            setStudentDirect(
-              localMatch || {
-                ...CURRENT_STUDENT,
-                id: data.user?.id || 'std-session',
-                nome: data.user?.nome || emailClean.split('@')[0],
-                email: data.user?.email || emailClean,
-              }
-            );
+            setStudentDirect({
+              id: data.user?.id || '',
+              nome: data.user?.nome || emailClean.split('@')[0],
+              email: data.user?.email || emailClean,
+              cpf: '',
+              matricula: '',
+              tipoVinculo: 'APRENDIZ',
+              turmaId: '',
+              turmaNome: '',
+              curso: '',
+              empresa: '',
+              instituicao: '',
+              percentualConformidade: 0,
+              nivelRisco: 'BAIXO',
+              statusGeral: 'PENDENTE',
+              documentos: [],
+            });
           }
         } catch {}
         router.replace('/estudante');
@@ -235,11 +239,18 @@ export default function Login() {
         router.replace('/admin');
       }
     } catch (err) {
-      if (err instanceof ApiError && err.status !== 500 && err.status !== 502 && err.status !== 503) {
-        const errorMsg = err.message || 'E-mail ou senha incorretos.';
+      if (err instanceof ApiError) {
+        const errorMsg =
+          err.status >= 500
+            ? 'Serviço temporariamente indisponível. Tente novamente em instantes.'
+            : err.message || 'E-mail ou senha incorretos.';
         setGeneralError(errorMsg);
-        setEmailError('Verifique o e-mail digitado');
-        setPasswordError('Verifique a senha digitada');
+        if (err.status === 422 && errorMsg.toLowerCase().includes('email')) {
+          setEmailError(errorMsg);
+        } else if (err.status < 500) {
+          setEmailError('Verifique o e-mail digitado');
+          setPasswordError('Verifique a senha digitada');
+        }
         setToastMessage({
           title: 'Falha na Autenticação',
           desc: errorMsg,
@@ -249,40 +260,15 @@ export default function Login() {
         return;
       }
 
-      const loginResult = loginUser(emailClean);
-
-      if (!loginResult || !loginResult.user) {
-        const msg = 'E-mail ou senha não encontrados no sistema.';
-        setGeneralError(msg);
-        setEmailError('Credencial não localizada');
-        setPasswordError('Senha incorreta');
-        setToastMessage({
-          title: 'Falha na Autenticação',
-          desc: msg,
-          type: 'error',
-        });
-        setIsLoading(false);
-        return;
-      }
-
-      try {
-        confetti({
-          particleCount: 50,
-          spread: 60,
-          origin: { y: 0.6 },
-          colors: ['#085078', '#063c5a', '#38bdf8', '#0284c7'],
-        });
-      } catch {}
-
+      const msg = 'Não foi possível conectar ao servidor. Tente novamente em instantes.';
+      setGeneralError(msg);
       setToastMessage({
-        title: 'Bem-vindo ao DocFlow! 🚀',
-        desc: `Autenticação realizada com sucesso${
-          loginResult.user?.nome ? ` como ${loginResult.user.nome}` : ''
-        }.`,
-        type: 'success',
+        title: 'Serviço Indisponível',
+        desc: msg,
+        type: 'error',
       });
-
-      router.replace(loginResult.route);
+      setIsLoading(false);
+      return;
     } finally {
       setIsLoading(false);
     }

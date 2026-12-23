@@ -11,15 +11,13 @@ class InstituicaoBase(BaseModel):
     cidade: Optional[str] = Field(default=None, max_length=120)
     codigo_mec: Optional[str] = Field(default=None, max_length=50)
 
+class InstituicaoCreate(InstituicaoBase):
     @field_validator("cnpj", mode="before")
     @classmethod
     def check_cnpj(cls, v: Optional[str]) -> Optional[str]:
         if v is not None:
             return validate_and_sanitize_cnpj(v)
         return v
-
-class InstituicaoCreate(InstituicaoBase):
-    pass
 
 class InstituicaoUpdate(BaseModel):
     razao_social: Optional[str] = Field(default=None, min_length=2, max_length=255)
@@ -52,15 +50,13 @@ class EmpresaBase(BaseModel):
     cidade: Optional[str] = Field(default=None, max_length=120)
     ramo_atividade: Optional[str] = Field(default=None, max_length=100)
 
+class EmpresaCreate(EmpresaBase):
     @field_validator("cnpj", mode="before")
     @classmethod
     def check_cnpj(cls, v: Optional[str]) -> Optional[str]:
         if v is not None:
             return validate_and_sanitize_cnpj(v)
         return v
-
-class EmpresaCreate(EmpresaBase):
-    pass
 
 class EmpresaUpdate(BaseModel):
     razao_social: Optional[str] = Field(default=None, min_length=2, max_length=255)

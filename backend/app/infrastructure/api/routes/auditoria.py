@@ -9,7 +9,6 @@ from app.infrastructure.api.dependencies import (
     STAFF_ROLES,
     get_db,
     get_current_tenant_id,
-    require_authenticated_user,
     require_roles,
 )
 from app.infrastructure.database.models.audit_log import AuditLog
@@ -62,13 +61,12 @@ async def list_audit_logs(
 async def create_audit_log(
     payload: AuditLogCreate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
-    current_user: Usuario = Depends(require_authenticated_user),
+    current_user: Usuario = Depends(require_roles(*STAFF_ROLES)),
     db: AsyncSession = Depends(get_db)
 ):
-    resolved_user_id = payload.user_id or current_user.id
     log_entry = AuditLog(
         tenant_id=tenant_id,
-        user_id=resolved_user_id,
+        user_id=current_user.id,
         action=payload.action,
         resource_id=payload.resource_id,
         resource_type=payload.resource_type,

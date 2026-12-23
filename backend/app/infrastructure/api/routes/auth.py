@@ -73,8 +73,8 @@ async def login(
     user = await user_repo.get_by_email(credentials.email)
     if not user:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuario nao encontrado no DocFlow."
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="E-mail ou senha inválidos."
         )
 
     auth_data = await SupabaseAuthService.login(credentials.email, credentials.senha)

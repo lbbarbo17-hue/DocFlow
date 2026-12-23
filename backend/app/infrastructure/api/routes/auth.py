@@ -196,7 +196,7 @@ async def update_me(
         current_user.nome = payload.nome.strip()
     atualizado = await user_repo.update(current_user)
     await record_audit_if_session(
-        session=getattr(user_repo, "session", None),
+        session_or_repo=user_repo,
         action="USER_PROFILE_UPDATED",
         resource_type="Perfil",
         resource_id=atualizado.id,
@@ -224,7 +224,7 @@ async def change_my_password(
         new_password=payload.nova_senha,
     )
     await record_audit_if_session(
-        session=getattr(user_repo, "session", None),
+        session_or_repo=user_repo,
         action="USER_PASSWORD_CHANGED",
         resource_type="Credenciais",
         resource_id=current_user.id,

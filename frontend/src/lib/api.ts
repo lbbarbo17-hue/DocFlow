@@ -328,8 +328,13 @@ export const documentosApi = {
       body: formData,
     });
   },
-  getDownloadUrl: async (docId: string): Promise<{ download_url: string }> => {
-    return apiRequest<{ download_url: string }>(`/documentos/${docId}/download-url`);
+  getDownloadUrl: async (
+    docId: string,
+    redacted = true
+  ): Promise<{ download_url: string; redacted?: boolean }> => {
+    return apiRequest<{ download_url: string; redacted?: boolean }>(
+      `/documentos/${docId}/download-url?redacted=${redacted}`
+    );
   },
   delete: async (docId: string): Promise<{ message: string }> => {
     return apiRequest<{ message: string }>(`/documentos/${docId}`, {

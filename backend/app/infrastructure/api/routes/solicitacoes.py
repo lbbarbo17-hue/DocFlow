@@ -70,7 +70,7 @@ async def create_solicitacoes(
             criador_user=current_user,
         )
         await record_audit_if_session(
-            session=getattr(solicitacao_repo, "session", None),
+            session_or_repo=solicitacao_repo,
             action="SOLICITATION_CREATED",
             resource_type="Solicitação",
             resource_id=getattr(criadas[0], "id", None) if criadas else None,
@@ -209,7 +209,7 @@ async def update_prazo_solicitacao(
             ator_user=current_user,
         )
         await record_audit_if_session(
-            session=getattr(solicitacao_repo, "session", None),
+            session_or_repo=solicitacao_repo,
             action="SOLICITATION_DEADLINE_UPDATED",
             resource_type="Solicitação",
             resource_id=getattr(atualizada, "id", solicitacao_id),
@@ -262,7 +262,7 @@ async def cancel_solicitacao(
             ator_user=current_user,
         )
         await record_audit_if_session(
-            session=getattr(solicitacao_repo, "session", None),
+            session_or_repo=solicitacao_repo,
             action="SOLICITATION_CANCELLED",
             resource_type="Solicitação",
             resource_id=getattr(cancelada, "id", solicitacao_id),

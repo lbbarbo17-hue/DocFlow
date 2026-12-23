@@ -45,7 +45,7 @@ async def create_audit_entry(
 
 
 async def record_audit_if_session(
-    session: object,
+    session_or_repo: object,
     action: str,
     resource_type: str,
     tenant_id: uuid.UUID,
@@ -53,10 +53,18 @@ async def record_audit_if_session(
     resource_id: Optional[uuid.UUID] = None,
     detalhes: Optional[Dict[str, Any]] = None,
 ) -> None:
-    if not isinstance(session, AsyncSession):
+    resolved = (
+        session_or_repo
+        if isinstance(session_or_repo, AsyncSession)
+        else (
+            getattr(session_or_repo, "_session", None)
+            or getattr(session_or_repo, "session", None)
+        )
+    )
+    if not isinstance(resolved, AsyncSession):
         return
     await create_audit_entry(
-        session=session,
+        session=resolved,
         action=action,
         resource_type=resource_type,
         resource_id=resource_id,
@@ -64,4 +72,4 @@ async def record_audit_if_session(
         user_id=user_id,
         detalhes=detalhes,
     )
-    await session.commit()
+    await resolved.commit()

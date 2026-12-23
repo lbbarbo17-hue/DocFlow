@@ -31,8 +31,9 @@ export default function StudentSolicitacoesPanel({
   onSelectSolicitacao,
 }: StudentSolicitacoesPanelProps) {
   const { student, solicitacoes } = useApp();
+  const [activeTab, setActiveTab] = React.useState<'ABERTAS' | 'HISTORICO'>('ABERTAS');
 
-  const studentSolicitacoes = useMemo(() => {
+  const { abertasList, historicoList, urgentesCount } = useMemo(() => {
     const priority: Record<string, number> = {
       ATRASADO: 1,
       RECUSADO_REENVIO: 2,
@@ -40,24 +41,30 @@ export default function StudentSolicitacoesPanel({
       PENDENTE: 4,
       ENVIADO: 5,
       CONCLUIDO: 6,
+      CANCELADO: 7,
     };
-    return solicitacoes
-      .filter(
-        (s) =>
-          s.alunoId === student.id &&
-          s.status !== 'CANCELADO' &&
-          s.situacaoPrazo !== 'CANCELADO'
-      )
+    const mine = solicitacoes.filter((s) => s.alunoId === student.id);
+    const abertas = mine
+      .filter((s) => s.podeEnviar && s.status !== 'CANCELADO' && s.situacaoPrazo !== 'CANCELADO')
       .sort((a, b) => (priority[a.situacaoPrazo] || 9) - (priority[b.situacaoPrazo] || 9));
+    const historico = mine
+      .filter((s) => !s.podeEnviar || s.status === 'CANCELADO' || s.situacaoPrazo === 'CANCELADO')
+      .sort((a, b) => {
+        const ta = new Date(b.enviadoEm || b.createdAt || b.prazoLimite).getTime();
+        const tb = new Date(a.enviadoEm || a.createdAt || a.prazoLimite).getTime();
+        return (isNaN(ta) ? 0 : ta) - (isNaN(tb) ? 0 : tb);
+      });
+    const urgentes = abertas.filter(
+      (s) =>
+        s.situacaoPrazo === 'ATRASADO' ||
+        s.situacaoPrazo === 'PROXIMO_PRAZO' ||
+        s.situacaoPrazo === 'RECUSADO_REENVIO'
+    ).length;
+    return { abertasList: abertas, historicoList: historico, urgentesCount: urgentes };
   }, [solicitacoes, student.id]);
 
-  const abertasCount = studentSolicitacoes.filter((s) => s.podeEnviar).length;
-  const urgentesCount = studentSolicitacoes.filter(
-    (s) =>
-      s.situacaoPrazo === 'ATRASADO' ||
-      s.situacaoPrazo === 'PROXIMO_PRAZO' ||
-      s.situacaoPrazo === 'RECUSADO_REENVIO'
-  ).length;
+  const studentSolicitacoes = activeTab === 'ABERTAS' ? abertasList : historicoList;
+  const abertasCount = abertasList.length;
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-lg p-6 shadow-xs space-y-4">
@@ -79,18 +86,49 @@ export default function StudentSolicitacoesPanel({
         </div>
       </div>
 
+      <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 max-w-md">
+        <button
+          type="button"
+          onClick={() => setActiveTab('ABERTAS')}
+          className={`h-9 px-3 rounded-lg text-xs transition-all cursor-pointer ${
+            activeTab === 'ABERTAS'
+              ? 'bg-[#085078] text-white font-bold shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white font-medium'
+          }`}
+        >
+          Abertas ({abertasList.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('HISTORICO')}
+          className={`h-9 px-3 rounded-lg text-xs transition-all cursor-pointer ${
+            activeTab === 'HISTORICO'
+              ? 'bg-[#085078] text-white font-bold shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white font-medium'
+          }`}
+        >
+          Histórico ({historicoList.length})
+        </button>
+      </div>
+
       {studentSolicitacoes.length === 0 ? (
         <div className="p-6 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 flex items-center gap-3.5">
           <div className="w-10 h-10 rounded-lg bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
-            <Lock className="w-5 h-5" />
+            {activeTab === 'ABERTAS' ? (
+              <Lock className="w-5 h-5" />
+            ) : (
+              <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+            )}
           </div>
           <p className="text-sm font-bold text-slate-900 dark:text-white">
-            Nenhuma solicitação aberta no momento
+            {activeTab === 'ABERTAS'
+              ? 'Nenhuma solicitação aberta no momento'
+              : 'Nenhuma solicitação encerrada no histórico'}
           </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {abertasCount === 0 && (
+          {activeTab === 'ABERTAS' && abertasCount === 0 && (
             <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300">
               <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
               <span>

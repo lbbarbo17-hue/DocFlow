@@ -98,7 +98,7 @@ async def create_contrato(
 
     criado = await contrato_repo.create(novo_contrato)
     await record_audit_if_session(
-        session=getattr(contrato_repo, "session", None),
+        session_or_repo=contrato_repo,
         action="CONTRACT_CREATED",
         resource_type="Contrato",
         resource_id=getattr(criado, "id", None),
@@ -184,7 +184,7 @@ async def update_contrato(
 
     atualizado = await contrato_repo.update(contrato)
     await record_audit_if_session(
-        session=getattr(contrato_repo, "session", None),
+        session_or_repo=contrato_repo,
         action="CONTRACT_UPDATED",
         resource_type="Contrato",
         resource_id=getattr(atualizado, "id", contrato_id),
@@ -213,7 +213,7 @@ async def delete_contrato(
             detail="Contrato nao encontrado."
         )
     await record_audit_if_session(
-        session=getattr(contrato_repo, "session", None),
+        session_or_repo=contrato_repo,
         action="CONTRACT_DELETED",
         resource_type="Contrato",
         resource_id=contrato_id,

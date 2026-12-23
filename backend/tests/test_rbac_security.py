@@ -11,6 +11,7 @@ from app.infrastructure.api.dependencies import (
     get_db,
     get_documento_repository,
     get_empresa_repository,
+    get_storage_service,
     get_usuario_repository,
 )
 from app.infrastructure.database.models.usuario import Usuario
@@ -255,3 +256,41 @@ async def test_update_me_and_change_password(
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_usuario_repository, None)
+
+
+@pytest.mark.asyncio
+async def test_documento_download_url_redacted_flag(
+    async_client: httpx.AsyncClient,
+    sample_tenant_id: uuid.UUID,
+    auth_headers: dict,
+):
+    doc = MagicMock()
+    doc.id = uuid.uuid4()
+    doc.aluno_id = uuid.uuid4()
+    doc.storage_path = "tenants/t/alunos/a/doc.pdf"
+
+    mock_doc_repo = AsyncMock()
+    mock_doc_repo.get_by_id.return_value = doc
+    mock_storage = MagicMock()
+    mock_storage.generate_download_url.return_value = "https://storage.local/signed"
+
+    app.dependency_overrides[get_documento_repository] = lambda: mock_doc_repo
+    app.dependency_overrides[get_storage_service] = lambda: mock_storage
+    try:
+        r_red = await async_client.get(
+            f"/api/v1/documentos/{doc.id}/download-url?redacted=true",
+            headers=auth_headers,
+        )
+        assert r_red.status_code == 200
+        assert r_red.json()["redacted"] is True
+        assert r_red.json()["download_url"] == "https://storage.local/signed"
+
+        r_full = await async_client.get(
+            f"/api/v1/documentos/{doc.id}/download-url?redacted=false",
+            headers=auth_headers,
+        )
+        assert r_full.status_code == 200
+        assert r_full.json()["redacted"] is False
+    finally:
+        app.dependency_overrides.pop(get_documento_repository, None)
+        app.dependency_overrides.pop(get_storage_service, None)

@@ -6,9 +6,13 @@ import {
   XCircle,
   FileText,
   Eye,
+  EyeOff,
+  ExternalLink,
   Loader2,
   Pencil,
+  ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
 import { Student, DocumentItem, StatusDocumento } from '@/lib/types';
 import { useApp } from '@/context/AppContext';
@@ -20,6 +24,23 @@ import {
   getSituacaoPrazoBadge,
 } from '@/domains/solicitacoes/domain/solicitacaoRules';
 import ObservacoesOcorrenciasPanel from '@/domains/acompanhamento/ui/ObservacoesOcorrenciasPanel';
+import CicloAssinaturasPanel from '@/domains/assinaturas/ui/CicloAssinaturasPanel';
+
+function maskCpfLgpd(cpf?: string): string {
+  if (!cpf) return 'Não informado';
+  const digits = cpf.replace(/\D/g, '');
+  if (digits.length >= 2) {
+    return `***.***.***-${digits.slice(-2)}`;
+  }
+  return '***.***.***-**';
+}
+
+function maskCtpsLgpd(ctps?: string): string {
+  if (!ctps) return 'Não informado';
+  const clean = ctps.trim();
+  if (clean.length <= 2) return '**';
+  return `${'*'.repeat(Math.max(clean.length - 2, 4))}${clean.slice(-2)}`;
+}
 
 interface DossierViewerProps {
   student: Student;
@@ -123,8 +144,13 @@ export default function DossierViewer({
   const [isRejecting, setIsRejecting] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
   const [isOpeningFile, setIsOpeningFile] = useState(false);
-  const [dossierTab, setDossierTab] = useState<'DOCUMENTOS' | 'OBSERVACOES'>('DOCUMENTOS');
+  const [dossierTab, setDossierTab] = useState<'DOCUMENTOS' | 'ASSINATURAS' | 'OBSERVACOES'>('DOCUMENTOS');
   const [phaseFilter, setPhaseFilter] = useState<'ALL' | 'CONTRATACAO' | 'DURANTE_CONTRATO'>('ALL');
+  const [isLgpdRedacted, setIsLgpdRedacted] = useState(true);
+  const [previewDoc, setPreviewDoc] = useState<DocumentItem | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewRedacted, setPreviewRedacted] = useState(true);
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
 
   useEffect(() => {
     setIsRejecting(false);
@@ -138,13 +164,18 @@ export default function DossierViewer({
     setRejectionReason('');
   };
 
-  const handleViewDocumentFile = async (doc: DocumentItem) => {
+  const handleViewDocumentFile = async (doc: DocumentItem, redactedMode = isLgpdRedacted) => {
     setIsOpeningFile(true);
+    setIsLoadingPreview(true);
+    setPreviewDoc(doc);
+    setPreviewRedacted(redactedMode);
+    setPreviewUrl(null);
     try {
-      const res = await documentosApi.getDownloadUrl(doc.id);
+      const res = await documentosApi.getDownloadUrl(doc.id, redactedMode);
       if (res?.download_url) {
-        window.open(res.download_url, '_blank', 'noopener,noreferrer');
+        setPreviewUrl(res.download_url);
       } else {
+        setPreviewDoc(null);
         setToastMessage({
           title: 'Arquivo Indisponível',
           desc: 'Não foi possível gerar o link de visualização deste arquivo.',
@@ -152,6 +183,7 @@ export default function DossierViewer({
         });
       }
     } catch {
+      setPreviewDoc(null);
       setToastMessage({
         title: 'Arquivo Indisponível',
         desc: 'Não foi possível abrir o arquivo digital deste documento.',
@@ -159,6 +191,44 @@ export default function DossierViewer({
       });
     } finally {
       setIsOpeningFile(false);
+      setIsLoadingPreview(false);
+    }
+  };
+
+  const handleTogglePreviewRedaction = async () => {
+    if (!previewDoc) return;
+    const nextRedacted = !previewRedacted;
+    setPreviewRedacted(nextRedacted);
+    setIsLoadingPreview(true);
+    try {
+      const res = await documentosApi.getDownloadUrl(previewDoc.id, nextRedacted);
+      if (res?.download_url) {
+        setPreviewUrl(res.download_url);
+      }
+    } catch {
+      setToastMessage({
+        title: 'Erro ao atualizar visualização',
+        desc: 'Não foi possível registrar a troca de modo LGPD.',
+        type: 'error',
+      });
+    } finally {
+      setIsLoadingPreview(false);
+    }
+  };
+
+  const handleOpenOriginalAudit = async () => {
+    if (!previewDoc) return;
+    try {
+      const res = await documentosApi.getDownloadUrl(previewDoc.id, false);
+      if (res?.download_url) {
+        window.open(res.download_url, '_blank', 'noopener,noreferrer');
+      }
+    } catch {
+      setToastMessage({
+        title: 'Arquivo Indisponível',
+        desc: 'Não foi possível abrir o arquivo original.',
+        type: 'error',
+      });
     }
   };
 
@@ -293,6 +363,7 @@ export default function DossierViewer({
         {(
           [
             { id: 'DOCUMENTOS', label: 'Documentos (Contratação & Vigência)' },
+            { id: 'ASSINATURAS', label: 'Ciclo de Assinaturas' },
             { id: 'OBSERVACOES', label: 'Observações & Ocorrências' },
           ] as const
         ).map((tab) => (
@@ -311,7 +382,15 @@ export default function DossierViewer({
         ))}
       </div>
 
-      {dossierTab === 'OBSERVACOES' ? (
+      {dossierTab === 'ASSINATURAS' ? (
+        <div className="p-5 sm:p-6">
+          <CicloAssinaturasPanel
+            studentId={student.id}
+            contratoId={student.contratoAtivo?.id}
+            mode="COORDINATOR"
+          />
+        </div>
+      ) : dossierTab === 'OBSERVACOES' ? (
         <div className="p-5 sm:p-6">
           <ObservacoesOcorrenciasPanel
             studentId={student.id}
@@ -345,14 +424,36 @@ export default function DossierViewer({
                 </button>
               ))}
             </div>
-            {student.contratoAtivo?.etapa && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
-                <span>Etapa do Contrato:</span>
-                <strong className="font-mono text-slate-800 dark:text-slate-200">
-                  {student.contratoAtivo.etapa}
-                </strong>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsLgpdRedacted((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                  isLgpdRedacted
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                    : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+                }`}
+                title="Alterna proteção visual de dados sensíveis conforme LGPD"
+              >
+                {isLgpdRedacted ? (
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                ) : (
+                  <EyeOff className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isLgpdRedacted ? 'Tarjamento LGPD Ativo' : 'Dados Revelados (Auditado)'}
+                </span>
+              </button>
+
+              {student.contratoAtivo?.etapa && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+                  <span>Etapa do Contrato:</span>
+                  <strong className="font-mono text-slate-800 dark:text-slate-200">
+                    {student.contratoAtivo.etapa}
+                  </strong>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* 2. Navegação dos Documentos em Pílulas com Respiro */}
@@ -479,11 +580,16 @@ export default function DossierViewer({
               </div>
 
               <div>
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block mb-0.5">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-0.5">
                   CPF
+                  {isLgpdRedacted && (
+                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                      LGPD
+                    </span>
+                  )}
                 </span>
                 <p className="text-sm font-mono font-semibold text-slate-900 dark:text-white">
-                  {student.cpf}
+                  {isLgpdRedacted ? maskCpfLgpd(student.cpf) : student.cpf}
                 </p>
               </div>
 
@@ -512,7 +618,9 @@ export default function DossierViewer({
                       CTPS / Série
                     </span>
                     <p className="text-xs font-mono font-semibold text-slate-900 dark:text-white">
-                      {student.dadosAprendiz?.numeroCtps || 'Não informado'}
+                      {isLgpdRedacted
+                        ? maskCtpsLgpd(student.dadosAprendiz?.numeroCtps)
+                        : student.dadosAprendiz?.numeroCtps || 'Não informado'}
                       {student.dadosAprendiz?.serieCtps
                         ? ` • Série ${student.dadosAprendiz.serieCtps}`
                         : ''}
@@ -682,6 +790,109 @@ export default function DossierViewer({
         </div>
       )}
         </>
+      )}
+
+      {/* Modal de Visualização Segura com Tarjamento LGPD Auditado */}
+      {previewDoc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  Visualizador Seguro — {previewDoc.nomeExibicao}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {previewRedacted
+                    ? 'MODO PROTEGIDO LGPD — Dados sensíveis ocultados visualmente'
+                    : 'DADOS REVELADOS — Acesso registrado em auditoria'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isLoadingPreview}
+                  onClick={handleTogglePreviewRedaction}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                    previewRedacted
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                      : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+                  }`}
+                >
+                  {previewRedacted ? <ShieldCheck className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                  <span>{previewRedacted ? 'Revelar Dados (Auditado)' : 'Ativar Tarja LGPD'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenOriginalAudit}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  title="Abre o arquivo original e registra acesso não tarjado na auditoria"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Abrir original (auditado)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewDoc(null);
+                    setPreviewUrl(null);
+                  }}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  aria-label="Fechar visualizador"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {previewRedacted && (
+              <div className="px-5 py-2 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200/70 dark:border-emerald-800/50 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>MODO PROTEGIDO LGPD — Dados sensíveis ocultados. Para conferência integral, use &quot;Revelar Dados (Auditado)&quot;.</span>
+              </div>
+            )}
+
+            <div className="relative flex-1 min-h-[420px] max-h-[70vh] bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-auto">
+              {isLoadingPreview ? (
+                <div className="flex flex-col items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#085078] dark:text-cyan-400" />
+                  <span>Carregando visualização segura...</span>
+                </div>
+              ) : previewUrl ? (
+                <>
+                  {/\.(png|jpe?g|webp)(\?|$)/i.test(previewUrl) ||
+                  /\.(png|jpe?g|webp)$/i.test(previewDoc.nomeArquivoOriginal || '') ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={previewUrl}
+                      alt={previewDoc.nomeExibicao}
+                      className={`max-h-[65vh] w-auto object-contain transition-all ${
+                        previewRedacted ? 'blur-[2px] brightness-95' : ''
+                      }`}
+                    />
+                  ) : (
+                    <iframe
+                      src={previewUrl}
+                      title={previewDoc.nomeExibicao}
+                      className={`w-full h-[65vh] border-0 ${previewRedacted ? 'opacity-85' : ''}`}
+                    />
+                  )}
+                  {previewRedacted && (
+                    <div className="pointer-events-none fixed sm:absolute inset-x-8 top-1/3 flex flex-col gap-6 items-center">
+                      <div className="w-full max-w-md h-8 bg-slate-950/90 border border-emerald-500/40 rounded flex items-center justify-center text-[10px] font-mono font-bold tracking-widest text-emerald-300 uppercase">
+                        TARJA LGPD — DADOS SENSÍVEIS PROTEGIDOS
+                      </div>
+                      <div className="w-4/5 max-w-sm h-7 bg-slate-950/85 border border-emerald-500/30 rounded flex items-center justify-center text-[10px] font-mono font-bold tracking-widest text-emerald-300/90 uppercase">
+                        CPF: {maskCpfLgpd(student.cpf)}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">Não foi possível exibir a prévia.</p>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

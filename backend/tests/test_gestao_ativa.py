@@ -224,6 +224,7 @@ async def test_upload_com_solicitacao_registra_no_prazo_e_em_atraso():
 
     aluno_repo = AsyncMock(get_by_id=AsyncMock(return_value=aluno))
     doc_repo = AsyncMock()
+    doc_repo.session = MagicMock()
     doc_repo.get_by_hash.return_value = None
     doc_repo.create.side_effect = lambda entity: setattr(entity, "id", uuid.uuid4()) or entity
     solicitacao_repo = AsyncMock(

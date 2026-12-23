@@ -58,7 +58,11 @@ export default function AdminDashboard() {
         email: u.email,
         tipo: isSuper ? 'SUPERADMIN' : 'COORDENADOR',
         cargoOuCurso: u.cargo,
-        entidade: isSuper ? 'Acesso Global (Todas as Entidades)' : (u.instituicao || 'Instituição Conveniada'),
+        entidade: isSuper
+          ? 'Acesso Global (Todas as Entidades)'
+          : u.affiliationType === 'EMPRESA'
+          ? u.empresa || 'Empresa não vinculada'
+          : u.instituicao || 'Instituição não vinculada',
         status: u.status,
         isStudent: false,
       });

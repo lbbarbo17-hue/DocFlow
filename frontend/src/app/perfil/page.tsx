@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '@/context/AppContext';
+import { authApi, ApiError } from '@/lib/api';
 import {
   Camera,
   Trash2,
@@ -74,12 +75,12 @@ export default function PerfilPage() {
       .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
   };
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      alert('Por favor, selecione um arquivo de imagem válido (JPG, PNG, WebP).');
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      alert('Por favor, selecione uma imagem JPEG ou PNG.');
       return;
     }
 
@@ -88,12 +89,21 @@ export default function PerfilPage() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      setAvatarUrl(dataUrl);
-    };
-    reader.readAsDataURL(file);
+    try {
+      await authApi.uploadAvatar(file);
+      const urlResp = await authApi.getAvatarUrl().catch(() => null);
+      if (urlResp?.avatar_url) {
+        setAvatarUrl(urlResp.avatar_url);
+      } else {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          setAvatarUrl((event.target?.result as string) || '');
+        };
+        reader.readAsDataURL(file);
+      }
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Não foi possível enviar a foto de perfil.');
+    }
   };
 
   const handleRemovePhoto = () => {
@@ -112,7 +122,7 @@ export default function PerfilPage() {
     .join('')
     .toUpperCase();
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nome.trim()) {
       alert('O nome completo é obrigatório.');
@@ -120,8 +130,8 @@ export default function PerfilPage() {
     }
 
     setIsSaving(true);
-    setTimeout(() => {
-      updateCurrentUserProfile({
+    try {
+      await updateCurrentUserProfile({
         nome,
         email,
         telefone,
@@ -129,8 +139,9 @@ export default function PerfilPage() {
         avatarUrl,
         cargo,
       });
+    } finally {
       setIsSaving(false);
-    }, 400);
+    }
   };
 
   const handleSavePassword = async (e: React.FormEvent) => {
@@ -154,14 +165,22 @@ export default function PerfilPage() {
     }
 
     setIsSaving(true);
-    const success = await updateCurrentUserPassword(currentPassword, newPassword);
-    setIsSaving(false);
-
-    if (success) {
-      setPasswordSuccess('Senha redefinida com sucesso!');
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
+    try {
+      const success = await updateCurrentUserPassword(currentPassword, newPassword);
+      if (success) {
+        setPasswordSuccess('Senha redefinida com sucesso!');
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+      } else {
+        setPasswordError('Não foi possível alterar a senha. Verifique sua senha atual.');
+      }
+    } catch (err) {
+      setPasswordError(
+        err instanceof ApiError ? err.message : 'Erro ao alterar a senha. Tente novamente.'
+      );
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -222,18 +241,9 @@ export default function PerfilPage() {
             </p>
           </div>
 
-          {/* Botões de Ação para a Foto */}
-          <div className="pt-2 flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs transition-colors cursor-pointer"
-            >
-              <Camera className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-              <span>Alterar Foto de Perfil</span>
-            </button>
-
-            {avatarUrl && (
+          {/* Botão de remoção (troca é feita pelo ícone de câmera no avatar) */}
+          {avatarUrl && (
+            <div className="pt-1 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={handleRemovePhoto}
@@ -242,8 +252,8 @@ export default function PerfilPage() {
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Remover Foto Atual</span>
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Detalhes Institucionais / Organizacionais */}
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800 text-left space-y-3">

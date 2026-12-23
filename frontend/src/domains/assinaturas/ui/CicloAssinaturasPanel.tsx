@@ -84,6 +84,7 @@ export default function CicloAssinaturasPanel({
     async function load() {
       if (!studentId || !/^[0-9a-f]{8}-/i.test(studentId)) {
         setCiclos([]);
+        setIsLoading(false);
         return;
       }
       setIsLoading(true);
@@ -99,6 +100,7 @@ export default function CicloAssinaturasPanel({
     load();
     return () => {
       cancelled = true;
+      setIsLoading(false);
     };
   }, [studentId]);
 
@@ -255,14 +257,9 @@ export default function CicloAssinaturasPanel({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
         <div className="flex items-center gap-2">
           <FileSignature className="w-4 h-4 text-[#085078] dark:text-cyan-400" />
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Documento Recorrente por Módulo / Semestre (Assinatura Digital)
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Assinatura digital de Professor, Gestor/Coordenador e Aluno, com opção de anexo físico.
-            </p>
-          </div>
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            Documento Recorrente por Módulo / Semestre (Assinatura Digital)
+          </h3>
         </div>
       </div>
 

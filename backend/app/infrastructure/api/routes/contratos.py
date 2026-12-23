@@ -3,6 +3,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.domain.enums import PerfilUsuario
 from app.domain.schemas.contrato import ContratoCreate, ContratoUpdate, ContratoRead
+from app.infrastructure.database.audit import record_audit_if_session
 from app.infrastructure.database.models.contrato import Contrato
 from app.infrastructure.database.models.usuario import Usuario
 from app.infrastructure.repositories.contrato_repository import SQLAlchemyContratoRepository
@@ -45,7 +46,7 @@ async def _ensure_contrato_aluno_access(
 async def create_contrato(
     payload: ContratoCreate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
-    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
+    current_user: Usuario = Depends(require_roles(*STAFF_ROLES)),
     aluno_repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository),
     contrato_repo: SQLAlchemyContratoRepository = Depends(get_contrato_repository),
     empresa_repo: SQLAlchemyEmpresaRepository = Depends(get_empresa_repository),
@@ -95,7 +96,22 @@ async def create_contrato(
         valor_bolsa=payload.valor_bolsa
     )
 
-    return await contrato_repo.create(novo_contrato)
+    criado = await contrato_repo.create(novo_contrato)
+    await record_audit_if_session(
+        session=getattr(contrato_repo, "session", None),
+        action="CONTRACT_CREATED",
+        resource_type="Contrato",
+        resource_id=getattr(criado, "id", None),
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        detalhes={
+            "userNome": current_user.nome,
+            "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+            "detalhes": f"Contrato registrado: {payload.numero_contrato}.",
+            "status": "SUCCESS",
+        },
+    )
+    return criado
 
 @router.get("", response_model=List[ContratoRead], status_code=status.HTTP_200_OK)
 async def list_contratos(
@@ -146,7 +162,7 @@ async def update_contrato(
     contrato_id: uuid.UUID,
     payload: ContratoUpdate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
-    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
+    current_user: Usuario = Depends(require_roles(*STAFF_ROLES)),
     contrato_repo: SQLAlchemyContratoRepository = Depends(get_contrato_repository)
 ):
     contrato = await contrato_repo.get_by_id(entity_id=contrato_id, tenant_id=tenant_id)
@@ -166,13 +182,28 @@ async def update_contrato(
             detail="Data de inicio nao pode ser posterior a data de termino."
         )
 
-    return await contrato_repo.update(contrato)
+    atualizado = await contrato_repo.update(contrato)
+    await record_audit_if_session(
+        session=getattr(contrato_repo, "session", None),
+        action="CONTRACT_UPDATED",
+        resource_type="Contrato",
+        resource_id=getattr(atualizado, "id", contrato_id),
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        detalhes={
+            "userNome": current_user.nome,
+            "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+            "detalhes": f"Contrato atualizado: {getattr(atualizado, 'numero_contrato', contrato_id)}.",
+            "status": "SUCCESS",
+        },
+    )
+    return atualizado
 
 @router.delete("/{contrato_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_contrato(
     contrato_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
-    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
+    current_user: Usuario = Depends(require_roles(*STAFF_ROLES)),
     contrato_repo: SQLAlchemyContratoRepository = Depends(get_contrato_repository)
 ):
     removido = await contrato_repo.delete(entity_id=contrato_id, tenant_id=tenant_id)
@@ -181,4 +212,18 @@ async def delete_contrato(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Contrato nao encontrado."
         )
+    await record_audit_if_session(
+        session=getattr(contrato_repo, "session", None),
+        action="CONTRACT_DELETED",
+        resource_type="Contrato",
+        resource_id=contrato_id,
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        detalhes={
+            "userNome": current_user.nome,
+            "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+            "detalhes": f"Contrato removido (ID {contrato_id}).",
+            "status": "SUCCESS",
+        },
+    )
     return None

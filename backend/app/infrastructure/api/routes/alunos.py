@@ -11,6 +11,7 @@ from app.domain.vinculos.exceptions import (
 )
 from app.domain.schemas.aluno import AlunoCreate, AlunoUpdate, AlunoRead
 from app.application.vinculos.use_cases import CadastrarEstudanteUseCase
+from app.infrastructure.database.audit import record_audit_if_session
 from app.infrastructure.database.models.aluno import DadosAprendiz, DadosEstagiario
 from app.infrastructure.database.models.usuario import Usuario
 from app.infrastructure.repositories.aluno_repository import SQLAlchemyAlunoRepository
@@ -52,7 +53,7 @@ def _ensure_aluno_access(current_user: Usuario, aluno_email: str) -> None:
 async def create_aluno(
     aluno_in: AlunoCreate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
-    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
+    current_user: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository),
     usuario_repo: SQLAlchemyUsuarioRepository = Depends(get_usuario_repository),
     instituicao_repo: SQLAlchemyInstituicaoRepository = Depends(get_instituicao_repository),
@@ -67,7 +68,22 @@ async def create_aluno(
         turma_repo=turma_repo,
     )
     try:
-        return await use_case.execute(tenant_id=tenant_id, aluno_in=aluno_in)
+        criado = await use_case.execute(tenant_id=tenant_id, aluno_in=aluno_in)
+        await record_audit_if_session(
+            session=getattr(repo, "session", None),
+            action="STUDENT_CREATED",
+            resource_type="Estudante",
+            resource_id=getattr(criado, "id", None),
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            detalhes={
+                "userNome": current_user.nome,
+                "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+                "detalhes": f"Estudante cadastrado(a): {getattr(criado, 'nome', aluno_in.nome)} ({getattr(criado, 'matricula', aluno_in.matricula)}).",
+                "status": "SUCCESS",
+            },
+        )
+        return criado
     except ConflitoCadastroError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -164,7 +180,7 @@ async def update_aluno(
     aluno_id: uuid.UUID,
     aluno_in: AlunoUpdate,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
-    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
+    current_user: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository)
 ):
     aluno = await repo.get_by_id(entity_id=aluno_id, tenant_id=tenant_id)
@@ -196,13 +212,27 @@ async def update_aluno(
             aluno.dados_estagiario = DadosEstagiario(tenant_id=tenant_id, **dados_estagiario_in)
 
     aluno_atualizado = await repo.update(aluno)
+    await record_audit_if_session(
+        session=getattr(repo, "session", None),
+        action="STUDENT_UPDATED",
+        resource_type="Estudante",
+        resource_id=getattr(aluno_atualizado, "id", aluno_id),
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        detalhes={
+            "userNome": current_user.nome,
+            "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+            "detalhes": f"Cadastro do estudante atualizado: {getattr(aluno_atualizado, 'nome', '')}.",
+            "status": "SUCCESS",
+        },
+    )
     return aluno_atualizado
 
 @router.delete("/{aluno_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_aluno(
     aluno_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
-    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
+    current_user: Usuario = Depends(require_roles(*STAFF_ROLES)),
     repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository)
 ):
     removido = await repo.delete(entity_id=aluno_id, tenant_id=tenant_id)
@@ -211,6 +241,20 @@ async def delete_aluno(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Aluno nao encontrado."
         )
+    await record_audit_if_session(
+        session=getattr(repo, "session", None),
+        action="STUDENT_DELETED",
+        resource_type="Estudante",
+        resource_id=aluno_id,
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        detalhes={
+            "userNome": current_user.nome,
+            "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+            "detalhes": f"Estudante removido (ID {aluno_id}).",
+            "status": "SUCCESS",
+        },
+    )
     return None
 
 @router.post("/{aluno_id}/avatar", response_model=AlunoRead, status_code=status.HTTP_200_OK)

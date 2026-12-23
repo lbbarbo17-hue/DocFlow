@@ -13,8 +13,17 @@ import {
   Loader2,
   Building2,
   GraduationCap,
+  Pencil,
+  X,
 } from 'lucide-react';
 import EnterpriseSelect, { EnterpriseSelectOption } from '@/components/common/EnterpriseSelect';
+
+function addOneYearIso(dateStr: string): string {
+  const d = new Date(`${dateStr}T12:00:00`);
+  if (isNaN(d.getTime())) return dateStr;
+  d.setFullYear(d.getFullYear() + 1);
+  return d.toISOString().split('T')[0];
+}
 
 function formatDate(dateStr: string): string {
   if (!dateStr) return dateStr;
@@ -67,12 +76,22 @@ function ContratosContent() {
   const [instituicaoId, setInstituicaoId] = useState<string>('');
   const [empresaId, setEmpresaId] = useState<string | null>(null);
   const [observacoesContratacao, setObservacoesContratacao] = useState<string>('');
-  const [contratoInicio, setContratoInicio] = useState<string>(
-    new Date().toISOString().split('T')[0]
-  );
-  const [contratoFim, setContratoFim] = useState<string>('2026-12-15');
+  const todayIso = new Date().toISOString().split('T')[0];
+  const [contratoInicio, setContratoInicio] = useState<string>(todayIso);
+  const [contratoFim, setContratoFim] = useState<string>(() => addOneYearIso(todayIso));
   const [contratoBolsa, setContratoBolsa] = useState<string>('1650');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [editingContrato, setEditingContrato] = useState<ContratoResponse | null>(null);
+  const [editNumero, setEditNumero] = useState<string>('');
+  const [editInicio, setEditInicio] = useState<string>('');
+  const [editFim, setEditFim] = useState<string>('');
+  const [editBolsa, setEditBolsa] = useState<string>('');
+  const [editInstituicaoId, setEditInstituicaoId] = useState<string>('');
+  const [editEmpresaId, setEditEmpresaId] = useState<string | null>(null);
+  const [editEtapa, setEditEtapa] = useState<EtapaContrato>('CONTRATACAO');
+  const [editObservacoes, setEditObservacoes] = useState<string>('');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const selectedStudent = allStudentsList.find((s) => s.id === contratoAlunoId);
 
@@ -204,8 +223,9 @@ function ContratosContent() {
       setInstituicaoId('');
       setEmpresaId(null);
       setObservacoesContratacao('');
-      setContratoInicio(new Date().toISOString().split('T')[0]);
-      setContratoFim('2026-12-15');
+      const resetInicio = new Date().toISOString().split('T')[0];
+      setContratoInicio(resetInicio);
+      setContratoFim(addOneYearIso(resetInicio));
       setContratoBolsa('1650');
     } catch (err) {
       setToastMessage({
@@ -233,6 +253,69 @@ function ContratosContent() {
         desc: err instanceof ApiError ? err.message : 'Não foi possível alterar a etapa.',
         type: 'error',
       });
+    }
+  };
+
+  const openEditContrato = (c: ContratoResponse) => {
+    setEditingContrato(c);
+    setEditNumero(c.numero_contrato || '');
+    setEditInicio(c.data_inicio || '');
+    setEditFim(c.data_fim || '');
+    setEditBolsa(c.valor_bolsa != null ? String(c.valor_bolsa) : '');
+    setEditInstituicaoId(c.instituicao_id || '');
+    setEditEmpresaId(c.empresa_id || null);
+    setEditEtapa((c.etapa as EtapaContrato) || 'CONTRATACAO');
+    setEditObservacoes(c.observacoes_contratacao || '');
+  };
+
+  const handleSaveEditContrato = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingContrato) return;
+    if (!editNumero.trim() || !editInicio || !editFim) {
+      setToastMessage({
+        title: 'Campos obrigatórios',
+        desc: 'Informe número do contrato e vigência completa.',
+        type: 'error',
+      });
+      return;
+    }
+    if (editInicio > editFim) {
+      setToastMessage({
+        title: 'Vigência inválida',
+        desc: 'A data de início não pode ser posterior à data de término.',
+        type: 'error',
+      });
+      return;
+    }
+    setIsSavingEdit(true);
+    try {
+      const bolsaNum = editBolsa.trim() ? parseFloat(editBolsa.replace(',', '.')) : undefined;
+      const updated = await contratosApi.update(editingContrato.id, {
+        numero_contrato: editNumero.trim(),
+        data_inicio: editInicio,
+        data_fim: editFim,
+        valor_bolsa: bolsaNum !== undefined && !isNaN(bolsaNum) ? bolsaNum : undefined,
+        instituicao_id: isUuid(editInstituicaoId) ? editInstituicaoId : null,
+        empresa_id: isUuid(editEmpresaId) ? (editEmpresaId as string) : null,
+        etapa: editEtapa,
+        observacoes_contratacao: editObservacoes.trim() || null,
+      });
+      setContratos((prev) => prev.map((c) => (c.id === editingContrato.id ? updated : c)));
+      syncStudentContrato(updated);
+      setEditingContrato(null);
+      setToastMessage({
+        title: 'Contrato atualizado',
+        desc: `Alterações em ${updated.numero_contrato} salvas com sucesso.`,
+        type: 'success',
+      });
+    } catch (err) {
+      setToastMessage({
+        title: 'Erro ao atualizar contrato',
+        desc: err instanceof ApiError ? err.message : 'Não foi possível salvar as alterações.',
+        type: 'error',
+      });
+    } finally {
+      setIsSavingEdit(false);
     }
   };
 
@@ -530,15 +613,26 @@ function ContratosContent() {
                         )}
                       </div>
 
-                      <div className="w-full sm:w-auto sm:min-w-[215px] shrink-0">
-                        <EnterpriseSelect
-                          ariaLabel="Etapa do contrato"
-                          size="sm"
-                          menuAlign="right"
-                          options={etapaCardOptions}
-                          value={c.etapa || 'CONTRATACAO'}
-                          onChange={(val) => handleChangeEtapa(c.id, val as EtapaContrato)}
-                        />
+                      <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditContrato(c)}
+                          className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
+                          title="Editar dados do contrato"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Editar</span>
+                        </button>
+                        <div className="flex-1 sm:w-[205px] shrink-0">
+                          <EnterpriseSelect
+                            ariaLabel="Etapa do contrato"
+                            size="sm"
+                            menuAlign="right"
+                            options={etapaCardOptions}
+                            value={c.etapa || 'CONTRATACAO'}
+                            onChange={(val) => handleChangeEtapa(c.id, val as EtapaContrato)}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -548,6 +642,150 @@ function ContratosContent() {
           )}
         </div>
       </div>
+
+      {editingContrato && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Editar Contrato
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingContrato(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Fechar modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditContrato} className="p-6 space-y-4 text-xs">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-200 block">
+                  Número do Contrato / TCE
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editNumero}
+                  onChange={(e) => setEditNumero(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 font-mono text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-700 dark:text-slate-200 block">
+                    Data de Início
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={editInicio}
+                    onChange={(e) => setEditInicio(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-700 dark:text-slate-200 block">
+                    Data de Término
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={editFim}
+                    onChange={(e) => setEditFim(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-700 dark:text-slate-200 block">
+                    Valor da Bolsa (R$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editBolsa}
+                    onChange={(e) => setEditBolsa(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 font-mono text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-700 dark:text-slate-200 block">
+                    Etapa
+                  </label>
+                  <EnterpriseSelect
+                    ariaLabel="Etapa do contrato em edição"
+                    options={etapaOptions}
+                    value={editEtapa}
+                    onChange={(val) => setEditEtapa(val as EtapaContrato)}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-200 block">
+                  Instituição de Ensino
+                </label>
+                <EnterpriseSelect
+                  ariaLabel="Instituição de Ensino"
+                  options={instituicaoOptions}
+                  value={editInstituicaoId}
+                  onChange={setEditInstituicaoId}
+                  searchable
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-200 block">
+                  Empresa Concedente
+                </label>
+                <EnterpriseSelect
+                  ariaLabel="Empresa Concedente"
+                  options={empresaOptions}
+                  value={editEmpresaId || ''}
+                  onChange={(val) => setEditEmpresaId(val || null)}
+                  searchable
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-200 block">
+                  Observações
+                </label>
+                <textarea
+                  rows={2}
+                  value={editObservacoes}
+                  onChange={(e) => setEditObservacoes(e.target.value)}
+                  className="w-full p-2.5 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#085078]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingContrato(null)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingEdit}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#085078] hover:bg-[#063f60] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {isSavingEdit && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Salvar Alterações</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

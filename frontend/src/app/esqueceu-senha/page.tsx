@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/context/AppContext';
-import { authApi } from '@/lib/api';
+import { authApi, ApiError } from '@/lib/api';
 import { Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 export default function EsqueceuSenhaPage() {
@@ -34,19 +34,23 @@ export default function EsqueceuSenhaPage() {
     setIsLoading(true);
 
     try {
-      await authApi.forgotPassword(emailClean).catch(() => ({ message: 'ok' }));
+      await authApi.forgotPassword(emailClean);
       setIsSubmitted(true);
       setToastMessage({
-        title: 'Instruções Enviadas',
-        desc: `Verifique sua caixa de entrada no endereço ${emailClean}.`,
+        title: 'Solicitação Recebida',
+        desc: `Se ${emailClean} estiver cadastrado, você receberá as instruções em instantes.`,
         type: 'success',
       });
-    } catch {
-      setIsSubmitted(true);
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : 'Não foi possível conectar ao servidor para enviar o link. Tente novamente.';
+      setGeneralError(msg);
       setToastMessage({
-        title: 'Instruções Enviadas',
-        desc: 'Se o e-mail estiver cadastrado, as instruções serão encaminhadas.',
-        type: 'info',
+        title: 'Erro ao solicitar recuperação',
+        desc: msg,
+        type: 'error',
       });
     } finally {
       setIsLoading(false);

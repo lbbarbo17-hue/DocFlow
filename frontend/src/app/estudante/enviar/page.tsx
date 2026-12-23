@@ -61,7 +61,7 @@ type ActionableTarget =
     };
 
 function EnviarSolicitadosContent() {
-  const { student, solicitacoes, uploadStudentDocument, addNewDocumentToStudent } = useApp();
+  const { student, solicitacoes, isSyncingData, uploadStudentDocument, addNewDocumentToStudent } = useApp();
   const searchParams = useSearchParams();
   const docParam = searchParams.get('doc');
   const solicitacaoParam = searchParams.get('solicitacao');
@@ -204,6 +204,15 @@ function EnviarSolicitadosContent() {
 
   const uploadAllowed = listTab === 'ABERTAS' && Boolean(selectedTarget);
 
+  const blockedMessage =
+    listTab === 'HISTORICO'
+      ? 'Selecione uma solicitação aberta na aba "Solicitações Abertas" para enviar um arquivo.'
+      : 'Envio bloqueado: é preciso aguardar uma solicitação com prazo da coordenação (ou um reenvio por recusa) para enviar documentos.';
+
+  const handleBlockedAttempt = () => {
+    setErrorMessage(blockedMessage);
+  };
+
   const handleFileChange = async (file: File) => {
     setErrorMessage(null);
     setUploadSuccess(false);
@@ -278,17 +287,22 @@ function EnviarSolicitadosContent() {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    if (!uploadAllowed) return;
+    if (!uploadAllowed) {
+      handleBlockedAttempt();
+      return;
+    }
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       handleFileChange(e.dataTransfer.files[0]);
     }
   };
 
   const handleSubmit = async () => {
-    if (!selectedFile || !selectedTarget || !uploadAllowed) {
-      setErrorMessage(
-        'Envio avulso bloqueado: selecione uma solicitação aberta da coordenação ou um reenvio com justificativa.'
-      );
+    if (!uploadAllowed || !selectedTarget) {
+      handleBlockedAttempt();
+      return;
+    }
+    if (!selectedFile) {
+      setErrorMessage('Selecione ou anexe um arquivo PDF, PNG ou JPG antes de enviar.');
       return;
     }
 
@@ -361,14 +375,9 @@ function EnviarSolicitadosContent() {
     <div className="space-y-6 pb-12 animate-fadeIn">
       {/* 1. Header Card Banner Padrão */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 mb-6 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white">
-            Envio de Documentos Solicitados
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Envios são permitidos apenas para solicitações com prazo atribuídas pela coordenação ou reenvios de recusa.
-          </p>
-        </div>
+        <h1 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white">
+          Envio de Documentos
+        </h1>
 
         <Link
           href="/estudante/checklist"
@@ -480,14 +489,18 @@ function EnviarSolicitadosContent() {
 
               {listTab === 'ABERTAS' ? (
                 <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
-                  {actionableTargets.length === 0 ? (
+                  {isSyncingData && solicitacoes.length === 0 ? (
+                    <div className="p-6 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-center space-y-2">
+                      <Loader2 className="w-6 h-6 text-[#085078] dark:text-cyan-400 animate-spin mx-auto" />
+                      <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Carregando solicitações...
+                      </p>
+                    </div>
+                  ) : actionableTargets.length === 0 ? (
                     <div className="p-6 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-center space-y-2">
                       <Lock className="w-6 h-6 text-slate-400 mx-auto" />
                       <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
                         Nenhuma solicitação aberta no momento
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-                        O envio avulso está bloqueado. Você só pode enviar documentos quando houver uma solicitação com prazo criada pela coordenação da instituição ou da empresa, ou um reenvio aberto após recusa com justificativa.
                       </p>
                     </div>
                   ) : (
@@ -547,7 +560,7 @@ function EnviarSolicitadosContent() {
 
                             {sol.descricao && (
                               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
-                                {sol.descricao}
+                                {formatSolicitacaoTitulo(sol.descricao)}
                               </p>
                             )}
 
@@ -682,32 +695,20 @@ function EnviarSolicitadosContent() {
                 )}
               </div>
 
-              {!uploadAllowed ? (
-                <div className="p-6 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 space-y-3">
-                  <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                      <Lock className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-sm font-bold text-slate-900 dark:text-white">
-                        Envio avulso bloqueado
-                      </p>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                        {listTab === 'HISTORICO'
-                          ? 'Selecione uma solicitação aberta na aba "Solicitações Abertas" para enviar um arquivo.'
-                          : 'Você não possui solicitações abertas no momento. O envio de documentos depende de solicitação com prazo criada pela coordenação ou de recusa com justificativa para reenvio.'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ) : !selectedFile ? (
+              {!selectedFile ? (
                 <div className="space-y-4">
                   <div
                     onDragEnter={handleDrag}
                     onDragLeave={handleDrag}
                     onDragOver={handleDrag}
                     onDrop={handleDrop}
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => {
+                      if (!uploadAllowed) {
+                        handleBlockedAttempt();
+                        return;
+                      }
+                      fileInputRef.current?.click();
+                    }}
                     className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-all ${
                       dragActive
                         ? 'border-[#085078] dark:border-cyan-400 bg-[#085078]/5 dark:bg-cyan-500/10 scale-[0.99]'
@@ -720,6 +721,11 @@ function EnviarSolicitadosContent() {
                       accept=".pdf,.jpg,.jpeg,.png,image/*"
                       className="hidden"
                       onChange={(e) => {
+                        if (!uploadAllowed) {
+                          handleBlockedAttempt();
+                          e.target.value = '';
+                          return;
+                        }
                         if (e.target.files && e.target.files[0]) {
                           handleFileChange(e.target.files[0]);
                         }
@@ -745,6 +751,11 @@ function EnviarSolicitadosContent() {
                       capture="environment"
                       className="hidden"
                       onChange={(e) => {
+                        if (!uploadAllowed) {
+                          handleBlockedAttempt();
+                          e.target.value = '';
+                          return;
+                        }
                         if (e.target.files && e.target.files[0]) {
                           handleFileChange(e.target.files[0]);
                         }
@@ -752,8 +763,15 @@ function EnviarSolicitadosContent() {
                     />
                     <button
                       type="button"
-                      onClick={() => cameraInputRef.current?.click()}
-                      className="flex items-center justify-center gap-2 p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-semibold text-xs sm:text-sm transition-all cursor-pointer"
+                      disabled={!uploadAllowed}
+                      onClick={() => {
+                        if (!uploadAllowed) {
+                          handleBlockedAttempt();
+                          return;
+                        }
+                        cameraInputRef.current?.click();
+                      }}
+                      className="flex items-center justify-center gap-2 p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-semibold text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Camera className="w-4 h-4 text-slate-600 dark:text-slate-400" />
                       <span>Tirar Foto</span>
@@ -761,8 +779,15 @@ function EnviarSolicitadosContent() {
 
                     <button
                       type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="flex items-center justify-center gap-2 p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-semibold text-xs sm:text-sm transition-all cursor-pointer"
+                      disabled={!uploadAllowed}
+                      onClick={() => {
+                        if (!uploadAllowed) {
+                          handleBlockedAttempt();
+                          return;
+                        }
+                        fileInputRef.current?.click();
+                      }}
+                      className="flex items-center justify-center gap-2 p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-semibold text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <FolderOpen className="w-4 h-4 text-slate-600 dark:text-slate-400" />
                       <span>Escolher Arquivo</span>

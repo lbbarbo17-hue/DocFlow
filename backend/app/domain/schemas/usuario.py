@@ -38,3 +38,16 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UsuarioRead
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ChangePasswordRequest(BaseModel):
+    senha_atual: str = Field(min_length=1)
+    nova_senha: str = Field(min_length=6)
+
+
+class UpdateProfileRequest(BaseModel):
+    nome: Optional[str] = Field(default=None, min_length=2, max_length=255)

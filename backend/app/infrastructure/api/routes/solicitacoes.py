@@ -30,6 +30,7 @@ from app.infrastructure.api.dependencies import (
     require_authenticated_user,
     require_roles,
 )
+from app.infrastructure.database.audit import record_audit_if_session
 from app.infrastructure.database.models.solicitacao_documento import SolicitacaoDocumento
 from app.infrastructure.database.models.usuario import Usuario
 from app.infrastructure.repositories.aluno_repository import SQLAlchemyAlunoRepository
@@ -67,6 +68,20 @@ async def create_solicitacoes(
             criador_user_id=current_user.id,
             criador_nome=current_user.nome,
             criador_user=current_user,
+        )
+        await record_audit_if_session(
+            session=getattr(solicitacao_repo, "session", None),
+            action="SOLICITATION_CREATED",
+            resource_type="Solicitação",
+            resource_id=getattr(criadas[0], "id", None) if criadas else None,
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            detalhes={
+                "userNome": current_user.nome,
+                "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+                "detalhes": f"Criada(s) {len(criadas)} solicitação(ões): {payload.titulo}.",
+                "status": "SUCCESS",
+            },
         )
         return [_to_solicitacao_read(s) for s in criadas]
     except SolicitacaoBloqueadaError as exc:
@@ -193,6 +208,20 @@ async def update_prazo_solicitacao(
             ator_nome=current_user.nome,
             ator_user=current_user,
         )
+        await record_audit_if_session(
+            session=getattr(solicitacao_repo, "session", None),
+            action="SOLICITATION_DEADLINE_UPDATED",
+            resource_type="Solicitação",
+            resource_id=getattr(atualizada, "id", solicitacao_id),
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            detalhes={
+                "userNome": current_user.nome,
+                "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+                "detalhes": f"Prazo da solicitação '{getattr(atualizada, 'titulo', '')}' alterado.",
+                "status": "SUCCESS",
+            },
+        )
         return _to_solicitacao_read(atualizada)
     except SolicitacaoNaoEncontradaError as exc:
         raise HTTPException(
@@ -231,6 +260,20 @@ async def cancel_solicitacao(
             payload=payload,
             ator_nome=current_user.nome,
             ator_user=current_user,
+        )
+        await record_audit_if_session(
+            session=getattr(solicitacao_repo, "session", None),
+            action="SOLICITATION_CANCELLED",
+            resource_type="Solicitação",
+            resource_id=getattr(cancelada, "id", solicitacao_id),
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            detalhes={
+                "userNome": current_user.nome,
+                "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+                "detalhes": f"Solicitação '{getattr(cancelada, 'titulo', '')}' cancelada.",
+                "status": "SUCCESS",
+            },
         )
         return _to_solicitacao_read(cancelada)
     except SolicitacaoNaoEncontradaError as exc:

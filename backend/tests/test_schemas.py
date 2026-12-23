@@ -1,10 +1,11 @@
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 from app.domain.enums import StatusAluno, PerfilUsuario
 from app.domain.schemas.aluno import AlunoCreate, AlunoUpdate
+from app.domain.schemas.catalogo import EmpresaCreate, EmpresaRead, EmpresaUpdate, InstituicaoRead
 from app.domain.schemas.contrato import ContratoCreate, ContratoUpdate
 from app.domain.schemas.usuario import UsuarioCreate, LoginRequest
 
@@ -111,3 +112,34 @@ def test_usuario_create_valid():
     )
     assert usuario.tenant_id == tenant_id
     assert usuario.perfil == PerfilUsuario.ADMIN
+
+
+def test_empresa_read_allows_legacy_cnpj_while_write_rejects():
+    now = datetime.now(timezone.utc)
+    legacy = EmpresaRead(
+        id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        razao_social="TechCorp Legada LTDA",
+        cnpj="12.345.678/0001-90",
+        ativo=True,
+        created_at=now,
+        updated_at=now,
+    )
+    assert legacy.cnpj == "12.345.678/0001-90"
+
+    inst_legacy = InstituicaoRead(
+        id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        razao_social="Instituicao Legada",
+        cnpj="12.345.678/0001-90",
+        ativo=True,
+        created_at=now,
+        updated_at=now,
+    )
+    assert inst_legacy.cnpj == "12.345.678/0001-90"
+
+    with pytest.raises(ValidationError):
+        EmpresaCreate(razao_social="Empresa Invalida", cnpj="12.345.678/0001-90")
+
+    with pytest.raises(ValidationError):
+        EmpresaUpdate(cnpj="12.345.678/0001-90")

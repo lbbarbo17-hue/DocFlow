@@ -97,9 +97,6 @@ export default function ExpirationAlert({ documents, onUploadClick }: Expiration
             <BellRing className="w-5 h-5 text-amber-800 dark:text-amber-400" />
             Central de Avisos e Prazos
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Solicitações com prazo do coordenador e pendências de conformidade
-          </p>
         </div>
 
         <span className="text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-500/10 border border-amber-300/60 dark:border-amber-500/20 px-3 py-1 rounded-full">
@@ -198,6 +195,44 @@ export default function ExpirationAlert({ documents, onUploadClick }: Expiration
           <p className="text-xs text-slate-600 dark:text-slate-300">
             Nenhuma solicitação pendente ou pendência crítica no momento.
           </p>
+        </div>
+      )}
+
+      {/* 2b. Demais pendências ativas (para o contador bater com os itens exibidos) */}
+      {activeSolicitacoes.length > 1 && (
+        <div className="space-y-2">
+          {activeSolicitacoes
+            .filter((s) => s.id !== primarySolicitacao?.id)
+            .map((sol) => {
+              const badge = getSituacaoPrazoBadge(sol.situacaoPrazo);
+              return (
+                <div
+                  key={sol.id}
+                  className="p-3.5 rounded-lg bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2.5"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
+                        {formatSolicitacaoTitulo(sol.titulo)}
+                      </p>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${badge.className}`}>
+                        {badge.label}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Prazo limite: {formatDeadlineBr(sol.prazoLimite)}
+                    </p>
+                  </div>
+                  <Link
+                    href={`/estudante/enviar?solicitacao=${sol.id}`}
+                    className="h-8 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg text-xs font-medium text-[#085078] dark:text-cyan-300 bg-white dark:bg-slate-900 border border-[#085078]/30 dark:border-cyan-500/30 hover:bg-[#085078]/5 dark:hover:bg-cyan-500/10 transition-colors shrink-0"
+                  >
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    <span>Enviar</span>
+                  </Link>
+                </div>
+              );
+            })}
         </div>
       )}
 

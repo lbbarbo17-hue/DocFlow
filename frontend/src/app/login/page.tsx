@@ -335,11 +335,12 @@ export default function Login() {
           <form className="space-y-5" onSubmit={handleLoginSubmit}>
             {/* Campo E-mail */}
             <div>
-              <label className="block text-xs font-semibold text-[#cbd5e1] uppercase tracking-wider mb-2">
+              <label htmlFor="login-email" className="block text-xs font-semibold text-[#cbd5e1] uppercase tracking-wider mb-2">
                 E-mail institucional
               </label>
               <div className="relative">
                 <input
+                  id="login-email"
                   type="text"
                   value={identifier}
                   onChange={(e) => {
@@ -369,7 +370,7 @@ export default function Login() {
             {/* Campo Senha */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-semibold text-[#cbd5e1] uppercase tracking-wider">
+                <label htmlFor="login-password" className="text-xs font-semibold text-[#cbd5e1] uppercase tracking-wider">
                   Senha
                 </label>
                 <Link
@@ -381,6 +382,7 @@ export default function Login() {
               </div>
               <div className="relative">
                 <input
+                  id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => {

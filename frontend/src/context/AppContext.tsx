@@ -271,19 +271,9 @@ interface AppContextType {
   setSuperAdminInstitutionFilter: (filter: string) => void;
   availableInstitutions: string[];
   currentCoordinatorUser: SystemUser;
-  isLgpdRedactionActive: boolean;
-  setIsLgpdRedactionActive: (active: boolean) => void;
   theme: 'light' | 'dark';
   setTheme: (theme: 'light' | 'dark') => void;
   toggleTheme: () => void;
-  isSidebarOpen: boolean;
-  setIsSidebarOpen: (open: boolean) => void;
-  toggleSidebar: () => void;
-  closeSidebar: () => void;
-  isProfileModalOpen: boolean;
-  setIsProfileModalOpen: (open: boolean) => void;
-  openProfileModal: () => void;
-  closeProfileModal: () => void;
   currentUserProfile: UserProfileData;
   updateCurrentUserProfile: (data: UserProfileData) => Promise<void>;
   updateCurrentUserPassword: (currentPass: string, newPass: string) => Promise<boolean>;
@@ -463,12 +453,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [systemUsers, setSystemUsers] = useState<SystemUser[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [solicitacoes, setSolicitacoes] = useState<SolicitacaoDocumentoItem[]>([]);
-  const [isLgpdRedactionActive, setIsLgpdRedactionActive] = useState<boolean>(false);
   const [theme, setThemeState] = useState<'light' | 'dark'>('light');
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState<boolean>(false);
-  const openProfileModal = () => setIsProfileModalOpen(true);
-  const closeProfileModal = () => setIsProfileModalOpen(false);
   const [toastMessage, setToastMessage] = useState<{
     title: string;
     desc: string;
@@ -774,22 +759,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     return rawTurmas.filter((t) => t.instituicao === activeInstitution);
   }, [rawTurmas, currentRole, superAdminInstitutionFilter, activeInstitution, currentCoordinatorUser]);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      if (window.innerWidth < 768) {
-        setIsSidebarOpen(false);
-      }
-    }
-  }, []);
-
-  const toggleSidebar = () => {
-    setIsSidebarOpen((prev) => !prev);
-  };
-
-  const closeSidebar = () => {
-    setIsSidebarOpen(false);
-  };
 
   useEffect(() => {
     try {
@@ -2441,19 +2410,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSuperAdminInstitutionFilter,
         availableInstitutions,
         currentCoordinatorUser,
-        isLgpdRedactionActive,
-        setIsLgpdRedactionActive,
         theme,
         setTheme,
         toggleTheme,
-        isSidebarOpen,
-        setIsSidebarOpen,
-        toggleSidebar,
-        closeSidebar,
-        isProfileModalOpen,
-        setIsProfileModalOpen,
-        openProfileModal,
-        closeProfileModal,
         currentUserProfile,
         updateCurrentUserProfile,
         updateCurrentUserPassword,

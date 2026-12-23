@@ -39,6 +39,7 @@ export default function StudentMasterList({
   const { studentsList, turmas, empresas, currentRole, updateStudent, removeStudent, setToastMessage } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTurma, setSelectedTurma] = useState<string>(initialTurmaId || 'ALL');
+  const [selectedModalidade, setSelectedModalidade] = useState<'ALL' | TipoVinculo>('ALL');
   const [selectedRisk, setSelectedRisk] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'URGENCIA' | 'CONFORMIDADE_ASC' | 'CONFORMIDADE_DESC' | 'NOME'>('URGENCIA');
   const [activeStudentId, setActiveStudentId] = useState<string>(
@@ -96,9 +97,11 @@ export default function StudentMasterList({
         s.empresa.toLowerCase().includes(searchTerm.toLowerCase());
 
       const matchesTurma = selectedTurma === 'ALL' || s.turmaId === selectedTurma;
+      const matchesModalidade =
+        selectedModalidade === 'ALL' || s.tipoVinculo === selectedModalidade;
       const matchesRisk = selectedRisk === 'ALL' || s.nivelRisco === selectedRisk;
 
-      return matchesSearch && matchesTurma && matchesRisk;
+      return matchesSearch && matchesTurma && matchesModalidade && matchesRisk;
     });
 
     return filtered.sort((a, b) => {
@@ -128,7 +131,7 @@ export default function StudentMasterList({
 
       return 0;
     });
-  }, [studentsList, searchTerm, selectedTurma, selectedRisk, sortBy]);
+  }, [studentsList, searchTerm, selectedTurma, selectedModalidade, selectedRisk, sortBy]);
 
   const activeStudent =
     studentsList.find((s) => s.id === activeStudentId) || processedStudents[0] || studentsList[0];
@@ -528,6 +531,20 @@ export default function StudentMasterList({
               options={turmaFilterOptions}
               value={selectedTurma}
               onChange={setSelectedTurma}
+            />
+          </div>
+
+          <div className="w-full sm:w-auto sm:min-w-[155px]">
+            <EnterpriseSelect
+              ariaLabel="Filtrar por modalidade"
+              size="sm"
+              options={[
+                { value: 'ALL', label: 'Modalidade: Todas' },
+                { value: 'APRENDIZ', label: 'Jovem Aprendiz' },
+                { value: 'ESTAGIARIO', label: 'Estagiário' },
+              ]}
+              value={selectedModalidade}
+              onChange={(val) => setSelectedModalidade(val as 'ALL' | TipoVinculo)}
             />
           </div>
 

@@ -16,7 +16,6 @@ import { UserRole } from '@/lib/types';
 
 export const PUBLIC_AUTH_ROUTES = new Set<string>([
   '/',
-  '/landing',
   '/login',
   '/esqueceu-senha',
   '/esqueci-senha',

@@ -166,6 +166,18 @@ const TITULO_ACCENT_FIXES: Array<[RegExp, string]> = [
   [/\bmatricula\b/g, 'matrícula'],
   [/\bResidencia\b/g, 'Residência'],
   [/\bresidencia\b/g, 'residência'],
+  [/\bUltimos\b/g, 'Últimos'],
+  [/\bultimos\b/g, 'últimos'],
+  [/\bLegivel\b/g, 'Legível'],
+  [/\blegivel\b/g, 'legível'],
+  [/\bVisivel\b/g, 'Visível'],
+  [/\bvisivel\b/g, 'visível'],
+  [/\bCopia\b/g, 'Cópia'],
+  [/\bcopia\b/g, 'cópia'],
+  [/\bTecnico\b/g, 'Técnico'],
+  [/\btecnico\b/g, 'técnico'],
+  [/\bAcademico\b/g, 'Acadêmico'],
+  [/\bacademico\b/g, 'acadêmico'],
 ];
 
 /**

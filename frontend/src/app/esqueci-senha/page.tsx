@@ -1,1 +1,5 @@
-export { default } from '../esqueceu-senha/page';
+import { redirect } from 'next/navigation';
+
+export default function EsqueciSenhaRedirectPage() {
+  redirect('/esqueceu-senha');
+}

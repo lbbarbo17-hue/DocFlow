@@ -253,12 +253,12 @@ export default function TurmaRiskTable() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/80 dark:bg-slate-800/60 text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
-                <th className="py-3 px-5">Turma</th>
-                <th className="py-3 px-5">Período</th>
-                <th className="py-3 px-5 text-center">Aprendizes</th>
-                <th className="py-3 px-5">Conformidade</th>
-                <th className="py-3 px-5 text-center">Status</th>
-                <th className="py-3 px-5 text-right">Ações</th>
+                <th className="py-3 px-3 lg:px-4">Turma</th>
+                <th className="py-3 px-3 lg:px-4">Período</th>
+                <th className="py-3 px-3 lg:px-4 text-center">Aprendizes</th>
+                <th className="py-3 px-3 lg:px-4">Conformidade</th>
+                <th className="py-3 px-3 lg:px-4 text-center">Status</th>
+                <th className="py-3 px-3 lg:px-4 text-right">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
@@ -290,7 +290,7 @@ export default function TurmaRiskTable() {
                       className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                     >
                       {/* 1. Turma (com borda esquerda colorida por status) */}
-                      <td className={`py-4 px-5 ${rowBorderClass}`}>
+                      <td className={`py-4 px-3 lg:px-4 ${rowBorderClass}`}>
                         <p className="text-sm font-semibold text-slate-900 dark:text-white">
                           {turma.codigo}
                         </p>
@@ -300,17 +300,17 @@ export default function TurmaRiskTable() {
                       </td>
 
                       {/* 2. Período */}
-                      <td className="py-4 px-5 text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      <td className="py-4 px-3 lg:px-4 text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
                         {turma.periodo}
                       </td>
 
                       {/* 3. Aprendizes (Contagem real) */}
-                      <td className="py-4 px-5 text-center text-sm font-semibold text-slate-900 dark:text-white">
+                      <td className="py-4 px-3 lg:px-4 text-center text-sm font-semibold text-slate-900 dark:text-white">
                         {totalAlunos}
                       </td>
 
                       {/* 4. Conformidade (Média real de documentos aprovados + cor por status) */}
-                      <td className="py-4 px-5">
+                      <td className="py-4 px-3 lg:px-4">
                         {totalAlunos === 0 ? (
                           <span className="text-xs text-slate-400 dark:text-slate-500">
                             Sem aprendizes

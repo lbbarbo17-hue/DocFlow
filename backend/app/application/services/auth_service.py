@@ -136,3 +136,19 @@ class SupabaseAuthService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Não foi possível atualizar a senha. Verifique os requisitos da nova senha."
                 )
+
+    @staticmethod
+    async def delete_user(supabase_user_id: uuid.UUID) -> bool:
+        if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+            return False
+        admin_url = f"{SUPABASE_URL}/auth/v1/admin/users/{supabase_user_id}"
+        admin_headers = {
+            "apikey": SUPABASE_SERVICE_ROLE_KEY,
+            "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+        }
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                res = await client.delete(admin_url, headers=admin_headers)
+                return res.status_code in (200, 204)
+        except httpx.HTTPError:
+            return False

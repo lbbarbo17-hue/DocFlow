@@ -245,7 +245,10 @@ export default function Login() {
             ? 'Serviço temporariamente indisponível. Tente novamente em instantes.'
             : err.message || 'E-mail ou senha incorretos.';
         setGeneralError(errorMsg);
-        if (err.status === 422 && errorMsg.toLowerCase().includes('email')) {
+        if (
+          err.status === 422 &&
+          (errorMsg.toLowerCase().includes('e-mail') || errorMsg.toLowerCase().includes('email'))
+        ) {
           setEmailError(errorMsg);
         } else if (err.status < 500) {
           setEmailError('Verifique o e-mail digitado');

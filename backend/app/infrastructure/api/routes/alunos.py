@@ -70,7 +70,7 @@ async def create_aluno(
     try:
         criado = await use_case.execute(tenant_id=tenant_id, aluno_in=aluno_in)
         await record_audit_if_session(
-            session=getattr(repo, "session", None),
+            session_or_repo=repo,
             action="STUDENT_CREATED",
             resource_type="Estudante",
             resource_id=getattr(criado, "id", None),
@@ -213,7 +213,7 @@ async def update_aluno(
 
     aluno_atualizado = await repo.update(aluno)
     await record_audit_if_session(
-        session=getattr(repo, "session", None),
+        session_or_repo=repo,
         action="STUDENT_UPDATED",
         resource_type="Estudante",
         resource_id=getattr(aluno_atualizado, "id", aluno_id),
@@ -242,7 +242,7 @@ async def delete_aluno(
             detail="Aluno nao encontrado."
         )
     await record_audit_if_session(
-        session=getattr(repo, "session", None),
+        session_or_repo=repo,
         action="STUDENT_DELETED",
         resource_type="Estudante",
         resource_id=aluno_id,

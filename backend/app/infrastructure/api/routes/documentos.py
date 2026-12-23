@@ -1,7 +1,7 @@
 import uuid
 from datetime import date
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form, status
 from app.domain.enums import (
     FaseDocumentoContrato,
     PerfilUsuario,
@@ -19,6 +19,7 @@ from app.application.documentos.use_cases import (
     ValidateDocumentoUseCase,
 )
 from app.application.services.storage_service import R2StorageService
+from app.infrastructure.database.audit import record_audit_if_session
 from app.infrastructure.database.models.usuario import Usuario
 from app.infrastructure.repositories.documento_repository import SQLAlchemyDocumentoRepository
 from app.infrastructure.repositories.aluno_repository import SQLAlchemyAlunoRepository
@@ -128,6 +129,7 @@ async def get_documento(
 @router.get("/{documento_id}/download-url", status_code=status.HTTP_200_OK)
 async def get_documento_download_url(
     documento_id: uuid.UUID,
+    redacted: bool = Query(True),
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
     current_user: Usuario = Depends(require_authenticated_user),
     aluno_repo: SQLAlchemyAlunoRepository = Depends(get_aluno_repository),
@@ -142,7 +144,25 @@ async def get_documento_download_url(
         )
     await _ensure_documento_aluno_access(current_user, doc.aluno_id, tenant_id, aluno_repo)
     url = storage_service.generate_download_url(file_path=doc.storage_path)
-    return {"download_url": url}
+    await record_audit_if_session(
+        session_or_repo=doc_repo,
+        action="DOCUMENT_VIEW_REDACTED" if redacted else "DOCUMENT_VIEW_UNMASKED",
+        resource_type="Documento",
+        resource_id=doc.id,
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        detalhes={
+            "userNome": current_user.nome,
+            "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+            "detalhes": (
+                "Visualização de documento com tarjamento LGPD."
+                if redacted
+                else "Visualização de documento sem tarjamento (dados revelados)."
+            ),
+            "status": "SUCCESS",
+        },
+    )
+    return {"download_url": url, "redacted": redacted}
 
 @router.post("/{documento_id}/validate", response_model=DocumentoRead, status_code=status.HTTP_200_OK)
 async def validate_documento(
@@ -194,7 +214,7 @@ async def list_all_documentos(
 async def delete_documento(
     documento_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
-    _: Usuario = Depends(require_roles(*STAFF_ROLES)),
+    current_user: Usuario = Depends(require_roles(*STAFF_ROLES)),
     doc_repo: SQLAlchemyDocumentoRepository = Depends(get_documento_repository),
     storage_service: R2StorageService = Depends(get_storage_service)
 ):
@@ -207,4 +227,18 @@ async def delete_documento(
 
     storage_service.delete_file(file_path=doc.storage_path)
     await doc_repo.delete(entity_id=documento_id, tenant_id=tenant_id)
-    return {"message": "Documento e arquivo no R2 excluidos com sucesso."}
+    await record_audit_if_session(
+        session_or_repo=doc_repo,
+        action="DOCUMENT_DELETED",
+        resource_type="Documento",
+        resource_id=documento_id,
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        detalhes={
+            "userNome": current_user.nome,
+            "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+            "detalhes": f"Documento excluído (ID {documento_id}).",
+            "status": "SUCCESS",
+        },
+    )
+    return {"message": "Documento excluído com sucesso."}

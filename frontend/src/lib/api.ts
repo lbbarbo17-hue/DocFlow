@@ -269,10 +269,32 @@ export const authApi = {
     nome: string;
     perfil: string;
     senha?: string;
+    instituicao_id?: string | null;
+    empresa_id?: string | null;
   }): Promise<AuthUserResponse> => {
     return apiRequest<AuthUserResponse>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+  updateUser: async (
+    userId: string,
+    payload: {
+      nome?: string;
+      perfil?: string;
+      instituicao_id?: string | null;
+      empresa_id?: string | null;
+      ativo?: boolean;
+    }
+  ): Promise<AuthUserResponse> => {
+    return apiRequest<AuthUserResponse>(`/auth/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+  deleteUser: async (userId: string): Promise<void> => {
+    await apiRequest<Record<string, never>>(`/auth/users/${userId}`, {
+      method: 'DELETE',
     });
   },
   getMe: async (): Promise<AuthUserResponse> => {
@@ -328,8 +350,13 @@ export const documentosApi = {
       body: formData,
     });
   },
-  getDownloadUrl: async (docId: string): Promise<{ download_url: string }> => {
-    return apiRequest<{ download_url: string }>(`/documentos/${docId}/download-url`);
+  getDownloadUrl: async (
+    docId: string,
+    redacted = true
+  ): Promise<{ download_url: string; redacted?: boolean }> => {
+    return apiRequest<{ download_url: string; redacted?: boolean }>(
+      `/documentos/${docId}/download-url?redacted=${redacted}`
+    );
   },
   delete: async (docId: string): Promise<{ message: string }> => {
     return apiRequest<{ message: string }>(`/documentos/${docId}`, {
@@ -447,6 +474,26 @@ export const empresasApi = {
       body: JSON.stringify(payload),
     });
   },
+  update: async (
+    empresaId: string,
+    payload: {
+      razao_social?: string;
+      nome_fantasia?: string;
+      cnpj?: string;
+      cidade?: string;
+      ramo_atividade?: string;
+    }
+  ): Promise<EmpresaResponse> => {
+    return apiRequest<EmpresaResponse>(`/empresas/${empresaId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+  delete: async (empresaId: string): Promise<void> => {
+    await apiRequest<Record<string, never>>(`/empresas/${empresaId}`, {
+      method: 'DELETE',
+    });
+  },
 };
 
 export const alunosApi = {
@@ -509,6 +556,18 @@ export const alunosApi = {
     await apiRequest<Record<string, never>>(`/alunos/${alunoId}`, {
       method: 'DELETE',
     });
+  },
+  exportCsv: async (): Promise<Blob> => {
+    const headers = new Headers();
+    const token = getAuthToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const tenantId = getTenantId();
+    if (tenantId) headers.set('X-Tenant-ID', tenantId);
+    const res = await fetch(`${API_BASE_URL}/alunos/export`, { headers });
+    if (!res.ok) {
+      throw new ApiError('Não foi possível exportar o relatório CSV.', res.status);
+    }
+    return res.blob();
   },
 };
 export interface ContratoResponse {

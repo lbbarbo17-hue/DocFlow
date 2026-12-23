@@ -8,6 +8,7 @@ from app.domain.schemas.usuario import (
     LoginRequest,
     TokenResponse,
     UpdateProfileRequest,
+    UsuarioAdminUpdate,
     UsuarioCreate,
     UsuarioRead,
 )
@@ -117,6 +118,101 @@ async def list_users(
     return await user_repo.list_all(tenant_id=tenant_id, skip=skip, limit=limit)
 
 
+@router.patch("/users/{user_id}", response_model=UsuarioRead, status_code=status.HTTP_200_OK)
+async def update_user_admin(
+    user_id: uuid.UUID,
+    payload: UsuarioAdminUpdate,
+    tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    current_user: Usuario = Depends(require_roles(PerfilUsuario.ADMIN)),
+    user_repo: SQLAlchemyUsuarioRepository = Depends(get_usuario_repository),
+):
+    target = await user_repo.get_by_id(entity_id=user_id, tenant_id=tenant_id)
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuário não encontrado neste Tenant.",
+        )
+
+    if target.id == current_user.id and payload.ativo is False:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é possível desativar a própria conta de administrador.",
+        )
+
+    update_data = payload.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        if field == "nome" and isinstance(value, str):
+            setattr(target, field, value.strip())
+        else:
+            setattr(target, field, value)
+
+    atualizado = await user_repo.update(target)
+    await record_audit_if_session(
+        session_or_repo=user_repo,
+        action="USER_UPDATED",
+        resource_type="Usuário",
+        resource_id=atualizado.id,
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        detalhes={
+            "userNome": current_user.nome,
+            "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+            "detalhes": f"Usuário atualizado: {atualizado.nome} ({atualizado.email}).",
+            "status": "SUCCESS",
+        },
+    )
+    return atualizado
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user_admin(
+    user_id: uuid.UUID,
+    tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    current_user: Usuario = Depends(require_roles(PerfilUsuario.ADMIN)),
+    user_repo: SQLAlchemyUsuarioRepository = Depends(get_usuario_repository),
+):
+    if user_id == current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é possível excluir a própria conta de administrador.",
+        )
+
+    target = await user_repo.get_by_id(entity_id=user_id, tenant_id=tenant_id)
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuário não encontrado neste Tenant.",
+        )
+
+    supabase_uid = target.supabase_user_id
+    target_email = target.email
+    removido = await user_repo.delete(entity_id=user_id, tenant_id=tenant_id)
+    if not removido:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuário não encontrado neste Tenant.",
+        )
+
+    if supabase_uid:
+        await SupabaseAuthService.delete_user(supabase_uid)
+
+    await record_audit_if_session(
+        session_or_repo=user_repo,
+        action="USER_DELETED",
+        resource_type="Usuário",
+        resource_id=user_id,
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        detalhes={
+            "userNome": current_user.nome,
+            "userRole": current_user.perfil.value if hasattr(current_user.perfil, "value") else str(current_user.perfil),
+            "detalhes": f"Usuário removido: {target_email}.",
+            "status": "SUCCESS",
+        },
+    )
+    return None
+
+
 @router.post("/me/avatar", response_model=UsuarioRead, status_code=status.HTTP_200_OK)
 async def upload_my_avatar(
     file: UploadFile = File(...),
@@ -196,7 +292,7 @@ async def update_me(
         current_user.nome = payload.nome.strip()
     atualizado = await user_repo.update(current_user)
     await record_audit_if_session(
-        session=getattr(user_repo, "session", None),
+        session_or_repo=user_repo,
         action="USER_PROFILE_UPDATED",
         resource_type="Perfil",
         resource_id=atualizado.id,
@@ -224,7 +320,7 @@ async def change_my_password(
         new_password=payload.nova_senha,
     )
     await record_audit_if_session(
-        session=getattr(user_repo, "session", None),
+        session_or_repo=user_repo,
         action="USER_PASSWORD_CHANGED",
         resource_type="Credenciais",
         resource_id=current_user.id,
